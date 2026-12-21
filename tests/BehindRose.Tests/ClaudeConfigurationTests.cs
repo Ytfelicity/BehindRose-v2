@@ -16,6 +16,11 @@ public static class ClaudeConfigurationTests
         var cases = new (string Name, Action Test)[]
         {
             ("preserve keeps gateway, model, credentials and unrelated settings", Preserve),
+            ("proxy-only plan preserves bypass entries and supports encrypted undo", ProxyOnly),
+            ("a changed listener after backup prevents the file commit", ChangedProxyOwner),
+            ("one click discovers the target, saves only the proxy pair, then verifies and supports undo", OneClick),
+            ("one click rejects missing, conflicting or changing proxy ownership", OneClickGuards),
+            ("one click recognizes a service-owned Mihomo listener after Win32 access denied", ServiceListener),
             ("official removes only configured provider/model overrides", Official),
             ("strict JSON and port validation reject unsafe input", StrictValidation),
             ("inspection and preview are local read-only and redact secrets", ReadOnly),
@@ -47,6 +52,139 @@ public static class ClaudeConfigurationTests
         Require(again.Changes.Length == 0 && again.After.SequenceEqual(draft.After));
         Require(!JsonSerializer.Serialize(draft).Contains(Secret, StringComparison.Ordinal));
     }
+    private static void ProxyOnly()
+    {
+        using var fixture = new Fixture();
+        var original = ClaudeConfigurationPlanner.Parse(Bytes(Original));
+        var env = original["env"]!.AsObject();
+        env.Remove("NO_PROXY");
+        env["no_proxy"] = "*, internal.example.invalid  .anthropic.com";
+        env["ALL_PROXY"] = "http://private.invalid:1234";
+        env["https_proxy"] = "http://localhost:9876";
+        byte[] before = Bytes(original.ToJsonString());
+        File.WriteAllBytes(fixture.SettingsFile, before);
+        var plan = fixture.Service.PreviewProxyOnly(7897);
+        Require(plan.Preview.Changes.Select(item => item.Title).SequenceEqual(["HTTP_PROXY", "HTTPS_PROXY"]));
+        Require(plan.Preview.Warnings.Any(message => message.Contains('*')));
+        string visible = JsonSerializer.Serialize(plan);
+        Require(!visible.Contains(Secret) && !visible.Contains("private.invalid") && !visible.Contains("9876"));
+        var result = fixture.Service.Apply(plan);
+        Require(result.Success && result.BackupId != null && fixture.Service.InspectProxy() is { LocalPair: true, Port: 7897, BypassApi: true, Override: true });
+        var saved = ClaudeConfigurationPlanner.Parse(File.ReadAllBytes(fixture.SettingsFile));
+        env.Remove("https_proxy");
+        env["HTTP_PROXY"] = "http://127.0.0.1:7897";
+        env["HTTPS_PROXY"] = "http://127.0.0.1:7897";
+        Require(System.Text.Json.Nodes.JsonNode.DeepEquals(original, saved));
+        var again = fixture.Service.PreviewProxyOnly(7897);
+        Require(!again.Preview.HasChanges && fixture.Service.Apply(again).State == "unchanged" && fixture.Service.ListBackups().Count == 1);
+        Require(fixture.Service.Restore(fixture.Service.PreviewRestore(result.BackupId!)).Success);
+        Require(File.ReadAllBytes(fixture.SettingsFile).SequenceEqual(before));
+        Require(File.ReadAllText(fixture.CredentialsFile) == "fixture credentials untouched");
+        Require(ClaudeConfigurationPlanner.ReadEnvironment(ClaudeConfigurationPlanner.Parse(ClaudeConfigurationPlanner.BuildProxyOnly(null, 7897).After), "NO_PROXY") is null);
+    }
+    private static void ChangedProxyOwner()
+    {
+        using var fixture = new Fixture();
+        var before = File.ReadAllBytes(fixture.SettingsFile);
+        var preview = fixture.Service.PreviewProxyOnly(7897);
+        var rejected = fixture.Service.Apply(preview, () =>
+        {
+            Require(fixture.Service.ListBackups().Single().State == "prepared");
+            return false;
+        });
+        Require(!rejected.Success && rejected.State == "rolled-back" && fixture.Service.ListBackups().Single().State == "rolled-back");
+        Require(File.ReadAllBytes(fixture.SettingsFile).SequenceEqual(before));
+        Require(fixture.Service.Apply(fixture.Service.PreviewProxyOnly(7897), () => true).Success);
+    }
+    private static void OneClick()
+    {
+        using var fixture = new Fixture();
+        File.WriteAllText(fixture.SettingsFile, Original.Replace("internal.example.invalid", "*"));
+        byte[] before = File.ReadAllBytes(fixture.SettingsFile);
+        var listener = new ClaudeProxyTarget(10809, 52, 123456, "recognized");
+        var applied = fixture.Service.ConfigureProxy(() => listener);
+        Require(applied is { State: "applied", ProxyPort: 10809, BackedUp: true, BypassApi: true, CustomRoute: true });
+        var visible = JsonSerializer.Serialize(applied);
+        Require(!visible.Contains(Secret) && !visible.Contains("18317") && !visible.Contains("123456"));
+        var expected = ClaudeConfigurationPlanner.Parse(before);
+        expected["env"]!["HTTP_PROXY"] = "http://127.0.0.1:10809";
+        expected["env"]!["HTTPS_PROXY"] = "http://127.0.0.1:10809";
+        Require(System.Text.Json.Nodes.JsonNode.DeepEquals(expected, ClaudeConfigurationPlanner.Parse(File.ReadAllBytes(fixture.SettingsFile))));
+        var noChange = fixture.Service.ConfigureProxy(() => listener);
+        Require(noChange is { State: "unchanged", BackedUp: false, ProxyPort: 10809 });
+        var backup = fixture.Service.ListBackups().Single();
+        Require(backup.CanRestore && fixture.Service.Restore(fixture.Service.PreviewRestore(backup.Id)).Success);
+        Require(before.SequenceEqual(File.ReadAllBytes(fixture.SettingsFile)));
+        Require(File.ReadAllText(fixture.CredentialsFile) == "fixture credentials untouched");
+        File.WriteAllText(fixture.SettingsFile, "{invalid");
+        Refused(() => fixture.Service.ConfigureProxy(() => listener));
+        Require(File.ReadAllText(fixture.SettingsFile) == "{invalid");
+    }
+    private static void OneClickGuards()
+    {
+        using var fixture = new Fixture();
+        var before = File.ReadAllBytes(fixture.SettingsFile);
+        var target = new ClaudeProxyTarget(7897, 76, 101, "recognized");
+        foreach (var state in new[] { "other", "missing", "ambiguous", "unknown" })
+            Require(fixture.Service.ConfigureProxy(() => target with { State = state }).State == "blocked");
+        Require(fixture.Service.ConfigureProxy(() => target with { Port = 0 }).State == "blocked");
+        int reads = 0;
+        var moved = fixture.Service.ConfigureProxy(() => ++reads == 1 ? target : target with { Port = 7898 });
+        Require(moved.State == "blocked" && fixture.Service.ListBackups().Count == 0);
+        reads = 0;
+        var restarted = fixture.Service.ConfigureProxy(() => ++reads < 3 ? target : target with { StartTicks = 102 });
+        Require(restarted.State == "rolled-back" && File.ReadAllBytes(fixture.SettingsFile).SequenceEqual(before));
+        reads = 0;
+        var stale = fixture.Service.ConfigureProxy(() => ++reads < 4 ? target : target with { ProcessId = 77 });
+        Require(stale is { State: "unverified", BackedUp: true });
+        Require(fixture.Service.ListBackups().Single(item => item.CanRestore).State == "applied");
+    }
+    private static void ServiceListener()
+    {
+        using var fixture = new Fixture();
+        var original = File.ReadAllBytes(fixture.SettingsFile);
+        var service = new ServiceProcessInfo(76, "Verge-Mihomo.exe", "20261214120000.123456+480");
+        ClaudeProxyTarget Find(ServiceProcessInfo? snapshot) =>
+            ClaudeProxyTarget.Identify(7897, 76, "verge-mihomo",
+                () => throw new System.ComponentModel.Win32Exception(5), () => snapshot);
+        var detected = Find(service);
+        if (detected is not { State: "recognized", Port: 7897, ProcessId: 76, StartTicks: > 0 })
+            throw new Exception($"Expected service-owned Mihomo on 7897, got {detected.State}");
+        Require(detected.StartTicks == new DateTime(2026, 12, 14, 4, 0, 0, DateTimeKind.Utc).Ticks + 1234560);
+        Require(detected.Matches(Find(service with { CreationDate = "20261213230000.123456-300" })));
+        var restarted = service with { CreationDate = "20261214120000.123457+480" };
+        Require(!detected.Matches(Find(restarted)));
+        foreach (var invalid in new ServiceProcessInfo?[]
+        {
+            null, service with { ImageName = "other.exe" }, service with { ProcessId = 77 },
+            service with { ImageName = "mihomo.exe" }, service with { CreationDate = "" },
+            service with { CreationDate = "20261214120000.******+480" },
+            service with { CreationDate = "20260230120000.123456+480" },
+            service with { CreationDate = "20261214120000.123456+999" },
+            service with { CreationDate = "20261214120000.123456+***" }
+        })
+        {
+            Require(Find(invalid) is { State: "restricted", ProcessId: 0, StartTicks: 0 });
+            var blocked = fixture.Service.ConfigureProxy(() => Find(invalid));
+            Require(blocked.State == "blocked" && blocked.Message.Contains("启动时间") && !blocked.BackedUp);
+        }
+        var direct = ClaudeProxyTarget.Identify(7897, 76, "mihomo", () => 321, () => throw new Exception("Unnecessary WMI query"));
+        Require(direct is { State: "recognized", StartTicks: 321 });
+        var other = ClaudeProxyTarget.Identify(7897, 76, "unknown", () => throw new UnauthorizedAccessException(),
+            () => throw new Exception("Unrecognized images must not trigger WMI"));
+        Require(other.State == "other");
+        int reads = 0;
+        var stale = fixture.Service.ConfigureProxy(() => Find(++reads == 1 ? service : restarted));
+        Require(stale.State == "blocked" && fixture.Service.ListBackups().Count == 0);
+        Require(original.SequenceEqual(File.ReadAllBytes(fixture.SettingsFile)));
+        var result = fixture.Service.ConfigureProxy(() => Find(service));
+        Require(result is { State: "applied", ProxyPort: 7897, BackedUp: true });
+        Require(fixture.Service.ConfigureProxy(() => Find(service)).State == "unchanged");
+        var backup = fixture.Service.ListBackups().Single();
+        Require(fixture.Service.Restore(fixture.Service.PreviewRestore(backup.Id)).Success);
+        Require(original.SequenceEqual(File.ReadAllBytes(fixture.SettingsFile)));
+    }
+
     private static void Official()
     {
         var root = ClaudeConfigurationPlanner.Parse(Bytes(Original));

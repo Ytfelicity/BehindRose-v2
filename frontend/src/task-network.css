@@ -1,0 +1,386 @@
+/* Keep a single detector on screen. Status lives alongside its own controls. */
+body.dashboard4.network-console.reactbits-ui.scan-ui[data-network-view] {
+  min-height:0;
+  &[data-embedded=true] .network-page-heading { display:none }
+  .network-local-sections { display:block; min-width:0 }
+  .network-local-sections>[hidden] { display:none!important }
+  :is(.network-browser-section,.ip-quality,.connectivity-section) { margin:0; border:0; background:transparent; padding:0; border-radius:0 }
+  .dashboard-network-header {
+    position:relative; isolation:isolate; overflow:hidden; display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(310px,40%); gap:clamp(22px,4vw,70px); align-items:center;
+    padding:clamp(24px,3.5vw,47px); margin-bottom:0; background:var(--card);
+    border:1px solid #383033; border-radius:18px;
+  }
+  .dashboard-network-header::before,.dashboard-network-header::after { content:""; position:absolute; z-index:-1; inset:0; pointer-events:none }
+  .dashboard-network-header::before {
+    background:radial-gradient(ellipse 50% 180% at 82% 8%,#77344346,transparent 84%),linear-gradient(110deg,#19191b,#151516);
+  }
+  .dashboard-network-header::after {
+    background:radial-gradient(#ffd0d533 .8px,transparent 1px) 0 0/16px 16px;
+    mask-image:linear-gradient(95deg,transparent 35%,#000 100%);
+  }
+  .dashboard-network-title { display:block; min-width:0; width:100%; text-align:left }
+  .scan-kicker { display:flex; align-items:center; flex-wrap:wrap; gap:9px; color:var(--muted); font-size:12px; line-height:1.6; font-weight:500 }
+  .scan-kicker .dashboard-status-dot { display:inline-block; width:7px; height:7px; background:var(--rose); box-shadow:0 0 0 4px #ffabb415; margin-inline:3px 2px }
+  .scan-kicker span[aria-hidden]+span[aria-hidden],.scan-kicker span:nth-child(3) { color:#786467 }
+  .dashboard-network-title h2 { margin:13px 0 10px; font-size:clamp(25px,3.1vw,36px); font-weight:650; line-height:1.28; letter-spacing:-.5px; color:var(--text) }
+  .dashboard-network-title #scan-description { display:block; font-size:14px; line-height:1.8; margin:0; color:#bcbac0; max-width:34em }
+  #network-actions { display:block; width:100%; margin:24px 0 12px }
+  #network-actions .rb-spark-content { display:flex; justify-content:flex-start; gap:10px; flex-wrap:wrap }
+  #network-actions :is(#start,#stop) { min-height:46px; padding:11px 21px; font-size:14px; font-weight:650; gap:9px; border-radius:10px; box-shadow:none }
+  #network-actions #stop { color:var(--text); background:#342326; border:1px solid var(--accent-edge) }
+  #network-actions #stop svg { color:var(--rose) }
+  #network-actions #stop:hover { background:var(--accent-edge) }
+  #network-actions :is(#copy,#clear) { padding:9px 11px; font-size:12px; min-height:38px; border-radius:8px; gap:6px }
+  #browser-network:not([data-stage=running]) #stop,
+  #browser-network[data-stage=running] #start,
+  #browser-network:not([data-stage=complete]) .network-secondary-actions { display:none!important }
+  .network-secondary-actions { display:flex; align-items:center; flex-wrap:wrap }
+  .dashboard-network-title p.privacy-note { display:flex; align-items:center; flex-wrap:nowrap; gap:6px; font-size:12px; line-height:1.6; margin:0; color:var(--muted) }
+  .privacy-note svg { width:14px; height:14px; flex-shrink:0 }
+  :is(.privacy-note,.task-conflict) a { color:var(--rose); text-underline-offset:3px }
+  :is(.privacy-note,.task-conflict) a:hover { text-decoration:underline }
+  #network-map { min-width:0; width:100%; max-width:450px; justify-self:end }
+  .probe-map { display:grid; grid-template-columns:58px minmax(36px,1fr) minmax(188px,54%); align-items:center; height:160px; margin-inline:8px }
+  .probe-origin {
+    position:relative; display:grid; place-items:center; border-radius:18px; width:58px; height:58px;
+    border:1px solid #ae6d77; background:linear-gradient(150deg,#563238,#321e25); color:#ffc2c8; box-shadow:0 0 42px #f8779424;
+  }
+  .probe-origin::before,.probe-origin::after { content:""; position:absolute; inset:-12px; border-radius:27px; border:1px solid #fe8ca025; z-index:-1 }
+  .probe-origin::after { inset:-24px; border-radius:37px; border-color:#fe8ca014 }
+  .probe-paths { width:100%; height:100%; overflow:visible; stroke:#ab6f79; stroke-width:1.3 }
+  .probe-paths path { vector-effect:non-scaling-stroke }
+  .probe-readings { display:grid; gap:12px; width:100% }
+  .probe-branch { display:grid; align-items:center; grid-template-columns:17px auto 1fr; gap:9px; height:44px; padding:0 12px; border:1px solid #514146; background:#211e20; color:#f5edee; border-radius:10px; white-space:nowrap }
+  a.probe-branch { text-decoration:none; cursor:pointer; color:var(--text) }
+  a.probe-branch:hover { background:#30272b; border-color:#ab6d76 }
+  .probe-branch svg { color:var(--rose) }
+  .probe-branch strong { color:inherit; font-size:13px; font-weight:550 }
+  .probe-branch span { font-variant-numeric:tabular-nums; color:var(--muted); font-size:11px; text-align:right }
+  .probe-branch[data-state=ready] span { color:var(--green) }
+  .probe-branch[data-state=running] { border-color:#a46570 }
+  .probe-branch[data-state=running] span { color:var(--rose) }
+  .probe-branch:is([data-state=partial],[data-state=warning]) span { color:var(--amber) }
+  .probe-branch[data-state=skipped] { opacity:.65; border-style:dashed }
+  #browser-network[data-stage=running] .probe-paths { stroke-dasharray:4 5; animation:probe-dash 1.2s linear infinite }
+  #browser-progress { margin:12px 0 }
+  &[data-embedded=true] #browser-progress[data-state=idle],#browser-progress[data-state=idle] .progress-heading { display:none }
+  &[data-embedded=false] #browser-progress .run-controls { display:flex; align-items:center; flex-wrap:wrap; gap:14px; padding:10px 0 }
+  #browser-progress .run-meta { display:flex; gap:9px; flex-wrap:wrap }
+  #browser-progress[data-state=complete] #overall { color:var(--text); font-size:13px; font-weight:550 }
+  #progress-fill { background:var(--rose) }
+  .task-conflict { font-size:13px; line-height:1.7; color:var(--amber); margin:14px 0 }
+  .scan-section-title,.quality-receipt { display:flex; align-items:center; flex-wrap:wrap; gap:10px 16px; justify-content:space-between; margin:26px 0 14px }
+  .scan-section-title h3,.quality-receipt h3 { font-size:17px; margin:0; font-weight:600; letter-spacing:0; color:var(--text) }
+  .scan-section-title span,.quality-receipt small { font-size:12px; color:var(--muted); font-weight:400 }
+  #browser-network[data-stage=idle] :is(.dashboard-metrics) { display:none }
+  .dashboard-network-details { gap:12px }
+  #ip-task,.dashboard-network-details :is(.dns-card,.rtc-card) { padding:18px 21px; border:1px solid var(--border); border-radius:13px; background:var(--card); margin:0; min-width:0 }
+  #ip-task { margin-bottom:12px }
+  .section-card-head { margin:0; padding:0; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 18px }
+  .section-card-head h3 { display:flex; align-items:center; font-size:15px; line-height:1.5; gap:11px; font-weight:600; margin:0; color:var(--text) }
+  .section-card-head .section-name svg { display:block; width:19px; height:19px; color:var(--rose) }
+  .section-controls { align-items:center; gap:10px; flex-wrap:wrap }
+  .section-run[data-running=false]:not(:disabled) { background:var(--surface); color:var(--text); border-color:#39393c; font-weight:500 }
+  .section-run[data-running=false]:enabled:hover { background:var(--rose-soft); color:var(--rose); border-color:var(--accent-edge) }
+  .section-run { border-radius:8px; gap:7px; min-width:122px; min-height:36px; justify-content:center }
+  :is(#ip-task,.rtc-card) .result-note { font-size:13px; line-height:1.65; margin:4px 0 0 30px; color:var(--muted) }
+  .dns-method-picker { margin:7px 0 0 30px; gap:12px }
+  .dns-method-picker label { font-size:12px }
+  .dns-method-picker select { font-size:12px; min-height:32px }
+  .dns-method-picker>span { font-size:12px }
+  .dns-card[data-state=idle] :is(#dns-status,#dns-source-list,#dns-list,.explanation,footer),
+  .rtc-card[data-state=idle] :is(#rtc-status,#rtc-list,.explanation) { display:none }
+  #browser-network:not([data-stage=idle]) #ip-task .result-note { display:none }
+  .dashboard-metrics.ip-grid { gap:12px; margin:0 0 14px; grid-template-columns:repeat(auto-fit,minmax(min(100%,212px),1fr)) }
+  .dashboard-metrics .dashboard-metric { padding:18px; min-height:164px; gap:0 }
+  .dashboard-metrics .dashboard-metric:is([data-state=idle],[data-state=skipped]) { display:none }
+  .dashboard-metrics .ip-card:not([data-state=ready]) :is(.ip-facts,.address-line,.geo-detail) { display:none }
+  .dashboard-metrics .ip-card:not([data-state=ready]) .result-note { margin:14px 0; font-size:13px; line-height:1.7 }
+  .dashboard-metrics .ip-card .ip-facts :is(dt,dd) { font-size:12px }
+  .dashboard-metrics .ip-card .address-line { padding-top:13px }
+  .dashboard-metrics .ip-card .ip-address { font-size:clamp(18px,2.1vw,23px); line-height:1.45; overflow-wrap:anywhere }
+  .dashboard-metrics .ip-card .ip-address.ipv6 { font-size:16px }
+  .dashboard-metrics .ip-card .icon-button { min-width:32px; height:32px; background:var(--surface) }
+  :is(.dns-card,.rtc-card)[data-state=skipped] :is(.dns-sources,#dns-list,.rtc-list,.explanation) { display:none }
+  #ip-task #geo-retry { color:var(--rose); font-size:13px; font-weight:500; margin-left:auto; white-space:nowrap }
+  #ip-task #geo-retry:hover { text-decoration:underline; text-underline-offset:3px }
+  :is(.dns-card,.rtc-card,.ip-card) { scroll-margin-top:20px }
+  .sources { margin:20px 0 0 }
+  #sources summary { font-size:13px; color:var(--muted) }
+  #sources[open] { scroll-margin-top:8px }
+  :is(#dns-title,#rtc-title) { scroll-margin-top:24px }
+}
+@keyframes probe-dash { to { stroke-dashoffset:-36 } }
+
+/* A compact view must preserve the primary action and the actual sample,
+   not squeeze the desktop route diagram into the space for the title. */
+@media(max-width:870px) {
+  body.dashboard4.network-console.reactbits-ui.scan-ui[data-network-view] {
+    .dashboard-network-header { grid-template-columns:minmax(0,1fr) 284px; padding:24px; gap:24px }
+    .probe-map { margin:0; grid-template-columns:48px 1fr 182px }
+    .probe-origin { width:48px; height:48px; border-radius:14px }
+    .probe-branch { padding:0 10px; gap:6px }
+  }
+}
+
+/* Evidence follows the verdict. Leave the request counts in the progress
+   line and keep the map independent of risk or safety judgements. */
+body.dashboard4.network-console.reactbits-ui.scan-ui[data-network-view] {
+  #browser-network[data-stage=complete] .dashboard-network-header { padding-block:22px }
+  #browser-network[data-stage=complete] .dashboard-network-title h2 { font-size:25px; margin:7px 0 6px }
+  #browser-network[data-stage=complete] #network-actions { margin:16px 0 9px }
+  #browser-network[data-stage=complete] #scan-description { font-size:13px }
+  #browser-network[data-stage=complete] .run-meta { font-size:12px }
+  #browser-network[data-stage=complete] #overall { font-weight:400; color:var(--muted) }
+  #browser-network[data-stage=complete] #observation { margin-bottom:12px }
+  #observation { padding:13px 16px; gap:12px; font-size:13px; line-height:1.65; align-items:center }
+  #observation :is(strong,p,a) { font-size:13px }
+  #observation a { color:var(--rose); white-space:nowrap }
+  #browser-history { margin:12px 0 }
+  .rtc-item .rtc-host summary { white-space:nowrap; font-size:11px }
+  .rtc-item .rtc-host { min-width:48px }
+  .rtc-list .rtc-item { gap:8px }
+  .dashboard-metric footer { flex-wrap:wrap; gap:4px 8px }
+  @media(max-width:720px) {
+    .dashboard-metrics.ip-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)) }
+    #ip-task #geo-retry { display:inline-flex; margin:8px 0 0; padding:6px 0 }
+    .dashboard-metrics .dashboard-metric { min-height:140px }
+  }
+  .dashboard-metric .ip-address { overflow-wrap:anywhere }
+  .dashboard-metric #dns-overview-count { display:flex; align-items:baseline; gap:6px; color:var(--text); font-size:33px; font-weight:600; margin:15px 0 6px; line-height:1.3 }
+  .dashboard-metric #dns-overview-count span { font-size:12px; color:var(--muted); font-weight:400 }
+  .dashboard-metric footer { margin-top:auto }
+  .dashboard-metric footer:has(.timestamp:empty) { display:none }
+  .connectivity-heading { display:flex; align-items:center; gap:14px; flex-wrap:wrap; justify-content:space-between }
+  .connectivity-heading p { font-size:13px; color:var(--muted); line-height:1.7 }
+  .connectivity-heading>button,.website-results-toolbar button {
+    font-size:13px; padding:9px 13px; background:var(--card); border:1px solid var(--border); border-radius:9px;
+    min-height:38px; color:var(--text); cursor:pointer; gap:7px;
+  }
+  .connectivity-heading>button:hover,.website-results-toolbar button:enabled:hover { background:var(--surface); color:var(--rose) }
+  .connectivity-tools { display:flex; gap:16px; justify-content:start; align-items:end; flex-wrap:wrap }
+  .connectivity-tools label { gap:7px; flex:1 1 164px; min-width:0; max-width:320px; width:auto }
+  .connectivity-tools select { height:42px; width:100%; min-width:0; padding:9px 12px }
+  .connectivity-tools button { min-width:132px }
+  .connectivity-summary { display:flex; flex-wrap:wrap; line-height:1.6; gap:6px 12px; padding:14px 0 0; border-top:1px solid var(--border); margin:18px 0 0 }
+  .connectivity-summary strong { font-size:13px; font-weight:500; color:var(--text) }
+  .connectivity-summary small { font-size:12px; color:var(--muted) }
+  .website-progress { display:block; margin-top:12px; width:100%; height:5px; border:0; accent-color:var(--rose); overflow:hidden; border-radius:9px }
+  .website-results-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:20px 0 8px }
+  .website-results-toolbar button { font-size:12px; min-height:36px }
+  .website-results-toolbar button[aria-pressed] { margin-right:auto }
+  .website-results-toolbar button:disabled { color:var(--muted); cursor:default }
+  .website-results-toolbar button[aria-pressed=true] { color:var(--rose); border-color:var(--accent-edge); background:var(--rose-soft) }
+  .connectivity-notice { font-size:13px; line-height:1.65; color:var(--text); margin:14px 0 0 }
+  .connectivity-legend { margin:14px 0 0; font-size:12px }
+  .connectivity-list { background:var(--card); border:1px solid var(--border); border-radius:14px; margin:16px 0; padding:0 18px }
+  .connectivity-table th { padding:13px 0; font-size:12px; color:var(--muted) }
+  .connectivity-table th:nth-child(2) { width:21%; text-align:left }
+  .connectivity-table th:nth-child(3) { width:31% }
+  .connectivity-table th:last-child { width:42px }
+  .connectivity-table td { padding:12px 0; font-size:13px; vertical-align:middle }
+  .service-name strong { font-size:14px; line-height:1.5 }
+  .service-name small { font-size:11px }
+  .connectivity-state { font-size:12px; line-height:1.5; padding:4px 9px; gap:5px }
+  .connectivity-state svg { width:14px; height:14px }
+  .connectivity-latency { text-align:left; font-size:15px }
+  .connectivity-latency small { display:inline; font-size:11px }
+  .connectivity-sample-count { font-size:11px }
+  .connectivity-row button[data-beui] { width:36px; min-height:36px; border-radius:9px }
+  .connectivity-row button:enabled:hover { color:var(--rose); background:var(--rose-soft) }
+  .connectivity-scope { color:var(--muted); font-size:12px; line-height:1.7 }
+}
+@media(min-width:721px) {
+  body.dashboard4.network-console.reactbits-ui.scan-ui[data-network-view] {
+    #browser-network[data-stage=idle] :is(#ip-task,.dns-card,.rtc-card) { padding-block:15px }
+    #browser-network[data-stage=idle] :is(#ip-task,.rtc-card) p.result-note { margin-top:0 }
+    #browser-network[data-stage=idle] .dns-method-picker { margin-top:2px }
+    #browser-network:not([data-stage=idle]) #ip-task { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:16px; padding-block:12px }
+    #browser-network:not([data-stage=idle]) #ip-task .section-card-head { display:contents }
+    #ip-task #geo-retry { grid-column:2; grid-row:1 }
+    #ip-task .section-controls { grid-column:3; grid-row:1 }
+    .connectivity-tools button { margin-left:auto }
+  }
+}
+@media(max-width:710px) {
+  body.dashboard4.network-console.reactbits-ui.scan-ui[data-network-view] {
+    .connectivity-heading { flex-direction:row; align-items:start }
+    .connectivity-tools { flex-wrap:wrap; gap:12px }
+    .connectivity-tools label { flex:1 1 135px; max-width:none }
+    .connectivity-tools button { width:100% }
+    .connectivity-list { padding:0 12px }
+    .connectivity-table th:nth-child(2) { width:18% }
+    .connectivity-table th:nth-child(3) { width:28% }
+    .connectivity-table th:last-child { width:36px }
+    .connectivity-table th { font-size:11px }
+    .connectivity-latency { font-size:13px }
+    .connectivity-latency small { display:block; font-size:10px }
+    .connectivity-state { font-size:11px; gap:4px; padding:3px 5px }
+    .connectivity-state svg { width:12px; height:12px }
+    .service-name strong { font-size:12px }
+    .service-name small { font-size:10px }
+    .connectivity-summary { align-items:start; flex-direction:column }
+    .site-title { gap:8px }
+    .website-results-toolbar button { font-size:12px; padding:8px 10px }
+  }
+}
+@media(max-width:500px) {
+  body.dashboard4.network-console.reactbits-ui.scan-ui[data-network-view] {
+    .connectivity-heading { display:grid; grid-template-columns:1fr auto; gap:8px; align-items:center }
+    .connectivity-heading>div { display:contents }
+    .connectivity-heading p { grid-row:2; grid-column:1/-1 }
+    .connectivity-heading h2 { font-size:21px }
+    .connectivity-heading>button { font-size:12px; padding:8px; gap:4px }
+    .connectivity-tools select { font-size:12px; padding:8px }
+    .connectivity-tools label { flex-basis:148px }
+    .connectivity-list { padding:0 9px }
+    .connectivity-table th:nth-child(2) { font-size:10px; width:60px; padding-right:0 }
+    .connectivity-table th:nth-child(3) { width:86px }
+    .connectivity-row .service-brand { width:22px; height:22px; flex-shrink:0 }
+    .connectivity-row .service-brand img { width:20px; height:20px }
+    .service-title { gap:7px }
+    .website-results-toolbar button[aria-pressed] { width:100% }
+    .website-results-toolbar button { flex:auto }
+    .connectivity-rounds { max-width:80px }
+    .connectivity-latency { padding-right:4px }
+    #observation { display:flex; align-items:start; gap:8px }
+    #observation div { flex:1 1 auto }
+    #observation :is(strong,p,a) { font-size:12px }
+  }
+}
+@media(max-width:365px) {
+  body.dashboard4.network-console.reactbits-ui.scan-ui[data-network-view] {
+    .service-brand { display:none }
+    .connectivity-heading h2 { font-size:19px }
+    .connectivity-heading>button { font-size:11px; padding-inline:6px }
+  }
+}
+
+/* Route selection is a single, explicit choice. A failed proxy is never
+   interpreted as permission to use the system's default route. */
+body.dashboard4.network-console.reactbits-ui.scan-ui[data-network-view] {
+  :is(.quality-heading,.connectivity-heading) h2 { font-size:25px; line-height:1.35; font-weight:600; margin:0; color:var(--text) }
+  .quality-intro,.connectivity-heading p { margin:8px 0 0; font-size:14px; line-height:1.7; color:var(--muted) }
+  .quality-setup,.connectivity-options { padding:clamp(18px,2.6vw,28px); border:1px solid var(--border); border-radius:16px; background:var(--card); margin-top:24px }
+  .quality-routes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin:0; padding:0; border:0; min-width:0 }
+  .quality-routes legend { color:var(--text); font-size:15px; font-weight:600; padding:0 0 14px }
+  .quality-routes label {
+    cursor:pointer; display:grid; grid-template-columns:22px auto 17px; align-items:center; gap:14px;
+    padding:18px; border-radius:12px; border:1px solid #3b3b40; background:var(--raised); min-width:0;
+  }
+  .quality-routes :is(strong,small) { display:block; overflow-wrap:anywhere; line-height:1.65 }
+  .quality-routes strong { font-size:14px; color:var(--text); font-weight:550 }
+  .quality-routes small { margin-top:3px; font-size:12px; color:var(--muted); font-weight:400 }
+  .quality-routes input[type=radio] { width:17px; height:17px; cursor:pointer; margin:0; padding:0; min-width:0; min-height:0; appearance:auto }
+  .quality-routes label:has(:checked) { border-color:#a96170; background:linear-gradient(120deg,#36242a,#251f21); color:var(--rose) }
+  .quality-routes label:has(:checked) small { color:#d4bdc3 }
+  .quality-routes label:has(:checked) strong { color:#ffced3 }
+  .quality-routes:enabled label:hover { border-color:var(--rose) }
+  .quality-routes:disabled label { opacity:.8; cursor:default }
+  .quality-proxy-picker { display:block; margin-top:22px; min-width:0 }
+  .quality-proxy-picker-controls { align-items:end; gap:12px }
+  .quality-proxy-picker-controls label,.connectivity-tools label {
+    display:flex; flex-direction:column; gap:7px; align-items:start; color:var(--muted); font-size:12px;
+  }
+  .quality-proxy-picker-controls :is(input,select),.connectivity-tools select {
+    min-height:40px; max-width:100%; padding:8px 12px; font-family:inherit; font-weight:500; font-size:13px; line-height:1.5;
+    color:var(--text); background:var(--quiet); border:1px solid #3c3c40; border-radius:8px;
+  }
+  .quality-proxy-picker-controls input { width:194px }
+  .quality-proxy-picker-controls input[aria-invalid=true] { border-color:var(--amber) }
+  .quality-proxy-picker-controls button { min-height:40px; padding:8px 14px; font-size:13px; gap:8px; border:1px solid #39393d; background:var(--surface) }
+  .quality-proxy-hint { color:var(--muted); font-size:12px; line-height:1.7; margin:10px 0 0; padding:0 }
+  .quality-proxy-hint+.quality-proxy-hint { margin-top:2px }
+  .quality-controls { justify-content:flex-start; flex-wrap:wrap; align-items:center; gap:12px 18px; margin:0 }
+  .quality-controls .quality-progress { display:flex; gap:8px; align-items:center; margin:0; font-size:12px; color:var(--muted) }
+  .quality-setup>.rb-spark-actions { margin-top:22px; border-top:1px solid var(--border); padding-top:20px }
+  #quality-message { margin:10px 0 0; font-size:13px; color:var(--amber) }
+  .quality-controls button.detection-stop-action,.connectivity-tools button.detection-stop-action { padding:11px 18px; border-radius:9px; color:var(--red); background:var(--red-bg); font-size:14px; min-height:44px }
+  .quality-receipt { margin-bottom:10px; margin-top:24px }
+  .quality-receipt h3 { display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px }
+  .quality-receipt button { background:var(--card); border:1px solid var(--border); gap:7px; min-height:36px }
+  .ippure-summary { margin:12px 0 18px; background:var(--card); border-radius:14px }
+  :is(.quality-about,.connectivity-method) { padding:14px 0; margin:10px 0 0; border-color:var(--border); color:var(--muted); line-height:1.75; font-size:13px }
+  :is(.quality-about,.connectivity-method) summary { cursor:pointer; color:var(--muted); font-size:13px }
+  :is(.quality-about,.connectivity-method) summary:hover { color:var(--text) }
+  .task-spinner { animation:probe-spin 1s linear infinite }
+}
+@keyframes probe-spin { to { transform:rotate(360deg) } }
+@media(max-width:640px) {
+  body.dashboard4.network-console.reactbits-ui.scan-ui[data-network-view] {
+    .quality-routes { grid-template-columns:minmax(0,1fr); gap:10px }
+    .quality-routes label { padding:12px; gap:10px }
+    .quality-setup,.connectivity-options { padding:16px; margin-top:18px }
+    .quality-routes legend { font-size:14px }
+    .quality-intro,.connectivity-heading p { font-size:13px }
+    .quality-proxy-picker-controls { gap:8px }
+    .quality-proxy-picker-controls label { flex:1 1 140px }
+    .quality-proxy-picker-controls input,.quality-proxy-picker-controls select { width:100%; min-width:0 }
+    .quality-proxy-picker-controls button { padding:8px 10px; font-size:12px }
+    .quality-controls button { width:100%; justify-content:center }
+    .quality-controls .quality-progress { justify-content:center; width:100% }
+    .quality-setup>.rb-spark-actions { margin-top:15px; padding-top:16px }
+    .quality-receipt h3 { display:grid; gap:4px }
+    .quality-receipt button { padding:7px 9px }
+  }
+}
+@media(max-width:720px) {
+  body.dashboard4.network-console.reactbits-ui.scan-ui[data-network-view] {
+    .dashboard-network-header { grid-template-columns:minmax(0,1fr); gap:16px }
+    .dashboard-network-header::after { opacity:.45 }
+    #network-map { width:100%; max-width:none }
+    .probe-map { display:block; height:auto }
+    .probe-origin,.probe-paths { display:none }
+    .probe-readings { grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px }
+    .probe-branch { display:flex; flex-wrap:wrap; gap:3px 6px; height:auto; min-height:42px; padding:10px; justify-content:center }
+    .probe-branch strong { font-size:12px }
+    .probe-branch svg { width:14px }
+    #network-actions { margin-top:20px }
+    .dashboard-metrics.ip-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
+    .section-controls { gap:6px }
+    #run-time { display:none }
+    .dns-method-picker { margin-left:0 }
+  }
+}
+@media(max-width:520px) {
+  body.dashboard4.network-console.reactbits-ui.scan-ui[data-network-view] {
+    .dashboard-network-header { border-radius:15px; padding:20px 17px 17px }
+    .dashboard-network-title #scan-description { font-size:13px; line-height:1.7 }
+    .dashboard-network-title p.privacy-note { font-size:11px }
+    .dashboard-network-title h2 { font-size:24px }
+    .scan-kicker { font-size:11px; gap:6px }
+    #network-actions :is(#start,#stop),#network-actions .network-secondary-actions { width:100%; justify-content:center }
+    #network-actions .rb-spark-content { gap:9px }
+    .probe-branch { padding:7px 2px; gap:4px; border-radius:8px }
+    .probe-branch span { flex-basis:100%; text-align:center }
+    #ip-task,.dashboard-network-details :is(.dns-card,.rtc-card) { padding:14px }
+    #browser-network .dashboard-metrics.ip-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+    .dashboard-metrics.ip-grid .ip-card { grid-column:1/-1; padding:15px 16px; min-height:0 }
+    .dashboard-metrics.ip-grid .ip-card .address-line { min-height:42px; padding:9px 0 }
+    .dashboard-metrics .dashboard-metric:not(.ip-card) { min-height:0; padding:14px }
+    .dashboard-metrics .dashboard-metric:not(.ip-card):only-child { grid-column:1/-1 }
+    .dashboard-metrics .dashboard-metric:not(.ip-card) :is(.dashboard-metric-description,.timestamp,.dashboard-metric-icon) { display:none }
+    .dashboard-metrics .dashboard-metric:not(.ip-card) footer { padding-top:5px }
+    .dashboard-metrics .dashboard-metric:not(.ip-card) footer a { font-size:11px; min-height:28px; color:var(--rose) }
+    .section-card-head { gap:6px; align-items:center; justify-content:space-between }
+    .section-card-head h3 { gap:7px; font-size:14px }
+    .section-card-head .section-name svg { width:16px }
+    .section-controls { justify-content:space-between; display:flex; width:auto }
+    .section-run { padding-inline:9px; min-width:auto; min-height:38px; font-size:12px }
+    .dns-method-picker { margin-top:11px; gap:7px }
+    :is(#ip-task,.rtc-card) .result-note { margin:7px 0 0; font-size:12px }
+    .scan-section-title { margin-top:22px; margin-bottom:11px }
+    .scan-section-title span { font-size:11px }
+    .dns-method-picker select { max-width:100%; min-height:36px }
+    #browser-progress .run-meta { margin-left:0 }
+    #browser-progress[data-state=running] .progress-heading { flex-direction:column; align-items:start; gap:7px }
+  }
+}
+@media(max-width:350px) {
+  body.dashboard4.network-console.reactbits-ui.scan-ui[data-network-view] {
+    .section-card-head .section-name svg,.probe-branch svg,.scan-section-title span { display:none }
+    .section-card-head h3 { font-size:13px }
+    .section-run { padding-inline:7px; gap:4px }
+  }
+}

@@ -139,7 +139,7 @@ try {
   const origin = `http://127.0.0.1:${server.address().port}`;
   api = createLocalApi(bridge, server.address().port);
   browser = await launchCaptureBrowser();
-  const viewport = { width: 1440, height: 1280 };
+  const viewport = { width: 1360, height: 900 };
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1, locale: 'zh-CN', timezoneId: 'Asia/Shanghai', reducedMotion: 'reduce', serviceWorkers: 'block' });
   const errors = [], externalRequests = [], failedLocalResponses = [];
   await context.route('**/*', route => {
@@ -160,11 +160,17 @@ try {
     await page.screenshot({ path: path.join(output, name), animations: 'disabled' });
     captures.push(name);
   }
-  await page.goto(origin + '/#browser-network');
+  await page.goto(origin + '/');
+  await expect(frame.locator('[data-detector]:visible')).toHaveCount(1);
+  await expect(frame.locator('#browser-network')).toBeVisible();
   await expect(frame.locator('#start')).toBeEnabled();
   await expect(frame.locator('#ip4-address')).toHaveText('—');
   await expect(frame.locator('#stop')).toBeDisabled();
   await capture('network.png');
+  await page.locator('#sidebar-ui a[href="#claude"]').click();
+  await expect(page.locator('.cq-action')).toBeEnabled();
+  await expect(page.locator('.cq-hero')).toHaveAttribute('data-state', 'idle');
+  await capture('claude.png');
 
   await page.locator('#sidebar-ui a[href="#overview"]').click();
   await expect(page.locator('#protect-now')).toBeEnabled();
@@ -173,7 +179,7 @@ try {
 
   await page.locator('#protect-now').click();
   await expect(page.locator('#protection-dialog')).toBeVisible();
-  await expect(page.locator('#quick-review .change')).toHaveCount(6);
+  await expect(page.locator('#quick-review .change')).toHaveCount(8);
   await expect(page.locator('#protection-dialog .execute-plan')).toBeDisabled();
   await capture('configuration-preview.png');
 
@@ -181,6 +187,7 @@ try {
   await page.locator('#protection-dialog .execute-plan').click();
   await expect(page.locator('#protection-dialog')).not.toBeVisible();
   await expect(page.locator('#operation-title')).toHaveText('防护配置已就绪');
+  await expect(page.locator('#protect-label')).toHaveText('检测配置效果');
   await page.locator('#sidebar-ui a[href="#backups"]').click();
   await expect(page.locator('#backup-list [data-restore]')).toHaveCount(1);
   await capture('restore.png');
@@ -193,12 +200,12 @@ try {
   assert.ok(finalHealth.findings.every(finding => finding.state === '已配置'));
   assert.equal(finalHealth.clashIpv6.state, '已关闭');
   assert.equal(bridge.commands.filter(command => command === 'execute').length, 1);
-  assert.ok(!bridge.commands.some(command => /^(quality-start|proxy-network-start|open-clash)$/.test(command)));
+  assert.ok(!bridge.commands.some(command => /^(quality-start|proxy-network-start|open-clash|claude-.*)$/.test(command)));
   assert.deepEqual(errors, [], 'The current UI must render without page errors.');
   assert.deepEqual(externalRequests, [], 'Capture must not attempt any non-local HTTP request.');
   assert.deepEqual(failedLocalResponses, [], 'Every requested current UI asset must load.');
   const sources = {};
-  for (const name of ['workbench/index.html', 'workbench/beui.js', 'workbench/workbench.js', 'diagnostics/index.html', 'diagnostics/network-ui.js', 'diagnostics/diagnostics.js'])
+  for (const name of ['workbench/index.html', 'workbench/beui.js', 'workbench/workbench.js', 'diagnostics/beui.css', 'diagnostics/index.html', 'diagnostics/network-ui.js', 'diagnostics/diagnostics.js'])
     sources[name] = createHash('sha256').update((await readFile(path.join(assets, name), 'utf8')).replaceAll('\r\n', '\n')).digest('hex');
   const props = await readFile(path.join(root, 'Directory.Build.props'), 'utf8');
   const provenance = {
@@ -213,7 +220,7 @@ try {
     sourceHashNormalization: 'UTF-8 text with LF line endings', sourceSha256: sources,
   };
   await writeFile(path.join(output, 'provenance.json'), JSON.stringify(provenance, null, 2) + '\n');
-  console.log('README capture passed: four real UI screenshots, one in-memory application and backup, no external requests or page errors.');
+  console.log('README capture passed: five real UI screenshots, one in-memory application and backup, no external requests or page errors.');
 } finally {
   await browser?.close();
   if (server) await new Promise(resolve => { server.close(resolve); server.closeAllConnections(); });

@@ -20,7 +20,7 @@ body.network-console.reactbits-ui,
   background:var(--cream);color:var(--ink);font:400 16px/1.3 Figtree,'Microsoft YaHei UI',sans-serif;
   color-scheme:light;
 }
-body.reactbits-ui *,body.reactbits-ui *::before,body.reactbits-ui *::after{box-sizing:border-box;box-shadow:none!important;background-image:none!important}
+body.reactbits-ui *,body.reactbits-ui *::before,body.reactbits-ui *::after{box-sizing:border-box;box-shadow:none;background-image:none}
 body.reactbits-ui a{color:inherit}
 body.reactbits-ui :focus-visible{outline:2px solid var(--forest);outline-offset:4px}
 body.reactbits-ui .rb-background-host{display:none}

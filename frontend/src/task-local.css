@@ -1,0 +1,200 @@
+/* System configuration, recovery and local support share a small set of
+   native layouts. They are ready on first paint, even with motion enabled. */
+body.product-ui.console-ui.dashboard4.reactbits-ui {
+  font-size:14px;
+  .page-heading { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; margin:0 0 24px }
+  .page-heading h1,.ch-heading h1,.cq-top h1 { margin:0; font:600 25px/1.35 Figtree,'Segoe UI','Microsoft YaHei UI',sans-serif; color:var(--text); letter-spacing:-.4px }
+  .page-heading p.intro,.ch-heading p { margin:8px 0 0; font-size:14px; line-height:1.65; color:var(--muted) }
+  .card,.settings-card,.backup-summary,.detection-prompt,.operation {
+    background:var(--card); border:1px solid var(--border); border-radius:14px; box-shadow:none; padding:22px 24px; margin:0;
+  }
+  .page :is(h2,h3),dialog :is(h2,h3) { font-family:inherit; color:var(--text); font-weight:600; letter-spacing:0 }
+  :is(.page-heading,.dialog-top) .text-button,.recovery-shortcut {
+    display:flex; align-items:center; gap:8px; padding:10px 14px; background:var(--card);
+    border-radius:9px; border:1px solid var(--border); font-size:13px; line-height:1.5; color:var(--text);
+  }
+  :is(.page-heading,.dialog-top) .text-button:enabled:hover,.recovery-shortcut:hover,.detection-prompt:hover { background:var(--raised); border-color:var(--accent-edge) }
+  :is(button.primary,button.secondary,a.secondary) {
+    display:inline-flex; flex-shrink:0; align-items:center; justify-content:center; gap:8px; border-radius:9px;
+    min-height:40px; padding:9px 15px; font:550 13px/1.5 Figtree,'Segoe UI','Microsoft YaHei UI',sans-serif;
+    background:var(--surface); color:var(--text); border:1px solid #39393d; box-shadow:none;
+  }
+  :is(button.secondary,a.secondary):hover { color:var(--rose); background:var(--rose-soft); border-color:var(--accent-edge) }
+  :is(.workspace,dialog) button.primary {
+    background:var(--rose); color:var(--rose-ink); border:1px solid var(--rose);
+    min-height:44px; padding:11px 19px; font-size:14px; font-weight:650;
+  }
+  :is(.workspace,dialog) button.primary:enabled:hover { background:var(--rose-hover); border-color:var(--rose-hover); color:var(--rose-ink); transform:none }
+  :is(.workspace,dialog) button.primary:disabled { opacity:.68; color:var(--muted); background:var(--surface); border-color:var(--border); cursor:not-allowed }
+  :is(button.primary,button.secondary,a.secondary) svg { color:inherit; width:16px; height:16px }
+  .rb-probe-total>strong { font-size:36px; line-height:1.2; font-weight:550; color:var(--rose) }
+  .badge { display:inline-flex; gap:5px; padding:4px 9px; border-radius:7px; min-height:24px; font-size:12px; line-height:1.4; font-weight:500 }
+  #protection-hero {
+    display:grid; grid-template-columns:minmax(0,1.15fr) minmax(325px,1fr); align-items:center; gap:0;
+    border:1px solid #3b3134; border-radius:18px; overflow:hidden; box-shadow:none; padding:0;
+    background:radial-gradient(ellipse 75% 95% at 0% 0%,#61354238,transparent),var(--card);
+  }
+  #protection-hero[data-state=configured] { background:radial-gradient(ellipse 80% 100% at 0% 0%,#245c453a,transparent),var(--card); border-color:#303b37 }
+  #protection-hero[data-state=blocked] { background:radial-gradient(ellipse 80% 100% at 0% 0%,#80541f26,transparent),var(--card); border-color:#3f362c }
+  .protection-copy { padding:clamp(24px,2.6vw,36px); min-width:0 }
+  .protection-status { display:inline-flex; align-items:center; padding:0; gap:9px; border-radius:0; background:transparent; font-weight:500; line-height:1.55; font-size:12px; color:var(--muted) }
+  .protection-status .status-dot { background:var(--rose); box-shadow:0 0 0 4px #ffabb411; width:7px; height:7px; margin:0 3px }
+  [data-state=configured] .protection-status .status-dot { background:var(--green); box-shadow:0 0 0 4px #62dcb114 }
+  [data-state=blocked] .protection-status .status-dot { background:var(--amber); box-shadow:0 0 0 4px #e5ae5214 }
+  #health-title { font:600 clamp(23px,2.3vw,32px)/1.35 Figtree,'Segoe UI','Microsoft YaHei UI',sans-serif; letter-spacing:-.6px; margin:14px 0 10px; color:var(--text) }
+  #health-note { max-width:42em; margin:0; font-size:14px; line-height:1.85; color:#c2bec4; overflow-wrap:anywhere }
+  .protection-cta { display:flex; flex-direction:row; align-items:center; flex-wrap:wrap; gap:10px; margin:23px 0 15px; width:auto }
+  .protection-cta button.primary { min-width:145px; min-height:46px }
+  .protection-cta button.secondary { min-height:46px }
+  .assurance { display:flex; flex-wrap:wrap; align-items:center; gap:7px 16px; font-size:12px; line-height:1.65; margin:0; color:var(--muted) }
+  .assurance a { color:var(--rose) }
+  .scope-summary { padding:24px 30px 24px 10px; min-width:0 }
+  .scope-summary h3 { color:var(--muted); font-size:12px; margin:0 0 6px; font-weight:500 }
+  .scope-item { display:grid; grid-template-columns:21px minmax(0,1fr) auto; gap:12px; align-items:center; padding:17px 0 }
+  .scope-item+.scope-item { border-top:1px solid var(--border) }
+  .scope-item .icon { color:var(--rose); width:19px; height:19px }
+  .scope-item strong { color:var(--text); font-size:14px; font-weight:550 }
+  .scope-item p { color:var(--muted); font-size:12px; line-height:1.6; margin:4px 0 0 }
+  .protection-connection {
+    grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 16px;
+    padding:16px 28px; font-size:12px; color:var(--muted); background:#ffffff03; border-top:1px solid var(--border);
+  }
+  .connection-device { display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:13px }
+  .connection-device svg { color:var(--rose) }
+  #host-status,#health-meta { color:var(--muted); font-size:12px }
+  .detection-prompt,.recovery-shortcut { display:grid; align-items:center; gap:14px; grid-template-columns:38px minmax(0,1fr) auto; padding:18px 22px; border-radius:13px; margin:18px 0; color:var(--text) }
+  :is(.detection-prompt,.recovery-shortcut,.backup-card) :is(.section-icon,.detection-icon) { display:grid; place-items:center; background:var(--rose-soft); color:var(--rose); width:38px; height:38px; border-radius:10px }
+  :is(.detection-prompt,.recovery-shortcut) strong { display:block; font-size:15px; line-height:1.6; color:var(--text); font-weight:550 }
+  .detection-prompt p,.recovery-shortcut small { display:block; font-size:13px; line-height:1.65; color:var(--muted); margin:3px 0 0 }
+  .detection-prompt>span:last-child,.recovery-shortcut>.icon { color:var(--rose); font-size:13px }
+  .configuration-details,.recovery-help,.development-details { margin:16px 0 0; padding:0; border:1px solid var(--border); border-radius:12px; background:var(--card); scroll-margin-top:20px }
+  :is(.configuration-details,.recovery-help,.development-details) summary { color:var(--text); font-size:14px; line-height:1.6; padding:17px 20px; cursor:pointer }
+  :is(.development-details,.recovery-help) p,.dev-status { font-size:13px; padding:0 20px 16px; line-height:1.8; color:var(--muted); margin:0 }
+  .findings { padding:0 20px }
+  .finding { gap:14px; border-color:var(--border); padding:16px 0 }
+  .finding h3 { font-size:14px; margin:0 }
+  .finding p { font-size:13px; line-height:1.75; margin:5px 0 0; overflow-wrap:anywhere; color:var(--muted) }
+  .finding-mark { border-radius:9px; color:var(--muted); background:var(--surface) }
+  #checked-time { font-size:12px; color:var(--muted) }
+  .operation { margin:0 0 18px; padding:17px 20px; display:flex; gap:12px; align-items:center; flex-wrap:wrap }
+  #dismiss-operation { border:0; background:transparent; color:var(--muted); font-size:13px; padding:9px; border-radius:8px; cursor:pointer }
+  #dismiss-operation:hover { color:var(--text); background:var(--surface) }
+  #network-locked { font-size:14px; line-height:1.7; padding:14px 18px; background:var(--surface); border:1px solid var(--border); border-radius:12px; margin:0 0 14px }
+  #network-frame[inert] { opacity:.55 }
+  .operation strong { font-size:15px }
+  .operation p { font-size:13px; color:var(--muted); line-height:1.65; margin:4px 0 0; overflow-wrap:anywhere }
+  .operation>div:first-of-type { flex:1 1 220px }
+  .row-actions { display:flex; flex-wrap:wrap; gap:8px }
+}
+body.product-ui.console-ui.dashboard4.reactbits-ui {
+  .full-backup-heading,:is(.settings-card,.about-card) .setting-row { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap }
+  .full-backup-heading>div,.setting-row>div { flex:1 1 310px }
+  :is(.full-backup-panel,.backup-empty,.settings-card,.about-card) h2,.backup-history-title { font:600 18px/1.5 Figtree,'Segoe UI','Microsoft YaHei UI',sans-serif; margin:0 }
+  :is(.full-backup-panel,.backup-empty,.settings-card,.about-card,.setting-row) p,.adjustment-note { margin:6px 0 0; font-size:13px; line-height:1.7; color:var(--muted); overflow-wrap:anywhere }
+  .backup-storage { color:var(--muted); font-size:12px; margin:12px 0 }
+  .backup-storage summary { cursor:pointer; padding:5px 0; line-height:1.7; color:var(--muted) }
+  .backup-storage summary:hover { color:var(--text) }
+  #full-backup-count { padding-top:16px; border-top:1px solid var(--border); color:var(--text); font-size:13px }
+  #full-backup-list .full-backup-empty { margin:6px 0 0; color:var(--muted); font-size:13px }
+  .backup-history-title { margin-top:26px }
+  .backup-summary { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:14px 0 0; background:none; border:0; font-size:13px }
+  .backup-summary small { color:var(--muted); font-size:12px; margin-left:auto }
+  .backup-summary svg { color:var(--rose) }
+  :is(#full-backup-list,#backup-list) { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; margin:14px 0 0 }
+  .backup-card { display:grid; grid-template-columns:38px minmax(0,1fr) auto; gap:16px; align-items:center; padding:18px 22px }
+  #full-backup-list .backup-card { background:var(--raised); padding:16px }
+  .backup-card h3 { display:flex; gap:8px 12px; flex-wrap:wrap; align-items:center; font-size:15px; line-height:1.5; font-weight:550; margin:0 }
+  .backup-card p,.backup-card small { margin:5px 0 0; font-size:13px; line-height:1.65; color:var(--muted); overflow-wrap:anywhere }
+  .backup-card small { display:block; font-size:12px; margin:2px 0 0 }
+  .backup-empty { border-radius:14px; padding:24px; background:var(--card); border:1px solid var(--border) }
+  .backup-empty a { margin-top:16px }
+  .backup-empty>svg { color:var(--rose); margin:0 auto 10px }
+  .settings-card,.about-card { padding:24px; margin:16px 0 0 }
+  .setting-row { padding:16px 0 0; margin:14px 0 0; border-top:1px solid var(--border) }
+  .about-card { display:flex; align-items:start; gap:18px }
+  .about-card img { border-radius:12px; width:50px; height:50px }
+  .about-card details { margin:14px 0 0; font-size:13px; color:var(--muted) }
+  .about-card summary { color:var(--text); cursor:pointer }
+  dialog { padding:0; max-height:90dvh; width:min(720px,94vw); max-width:94vw; overflow:auto; border:1px solid #414145; border-radius:18px; background:var(--card); color:var(--text); box-shadow:0 24px 80px #0008 }
+  dialog::backdrop { background:#000a; backdrop-filter:blur(5px) }
+  .dialog-top { position:sticky; top:0; z-index:3; background:var(--card); display:flex; align-items:center; justify-content:space-between; padding:17px 24px; margin:0; border-bottom:1px solid var(--border) }
+  .dialog-top h2 { font:600 20px/1.4 Figtree,'Segoe UI','Microsoft YaHei UI',sans-serif; margin:0 }
+  .dialog-top .dialog-eyebrow { margin:0 0 5px; color:var(--rose); font-size:12px; letter-spacing:0 }
+  .dialog-top button.text-button { background:var(--surface); padding:8px 14px }
+  .review-body { padding:22px 24px 0; font-size:14px }
+  .preview-heading { margin:0; align-items:center; flex-wrap:wrap; gap:10px }
+  .preview-heading h2 { font-size:16px; font-weight:600; line-height:1.5; margin:0 }
+  .preview-caption,.preview-reminder,.tun-preview p { color:var(--muted); font-size:13px; line-height:1.75; margin:8px 0 16px }
+  .preview-reminder { color:var(--amber); background:var(--amber-bg); padding:12px 15px; border-radius:10px }
+  .tun-preview { border:1px solid var(--border); padding:0 15px; border-radius:10px; background:var(--raised); margin:0 0 16px }
+  .tun-preview summary { padding:12px 0; font-size:13px; font-weight:500; color:var(--text); cursor:pointer }
+  .tun-preview summary:hover { color:var(--rose) }
+  .tun-preview dl { margin-bottom:13px }
+  .change-diff small { color:inherit; font-size:11px; display:block; margin-bottom:5px; font-weight:600 }
+  .change { padding:16px 0; border-top:1px solid var(--border); margin:0 }
+  .change strong { font-weight:550; font-size:14px }
+  .change-diff { display:grid; grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr); align-items:center; gap:10px; margin:9px 0 0; padding:0; color:var(--muted) }
+  .change-diff span { padding:11px 13px; align-self:stretch; color:var(--muted); background:var(--surface); border-radius:9px; line-height:1.75; white-space:pre-wrap; overflow-wrap:anywhere; font-size:13px }
+  .change-diff span:last-child { background:var(--rose-soft); color:#ffdae0 }
+  .plan-decision { position:sticky; bottom:0; background:var(--card); padding:15px 0 18px; border-top:1px solid var(--border) }
+  .confirm-row { display:flex; align-items:center; margin:0; padding:6px 0; gap:9px; color:var(--text); font-size:14px; cursor:pointer }
+  .confirm-row input { margin:0; width:18px; height:18px; flex-shrink:0 }
+  .review-actions { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-top:10px; padding:0 }
+  .review-actions span { color:var(--muted); font-size:12px }
+  .finished-preview { margin:0 0 20px }
+  #support-dialog { width:min(430px,94vw); padding-bottom:20px }
+  #support-dialog :is(.support-intro,.support-note) { margin:16px 24px 0; font-size:13px; line-height:1.6; text-align:center; color:var(--muted) }
+  #support-dialog figure { text-align:center; padding:0; margin:14px 20px 0 }
+  #support-qr { display:block; width:min(100%,290px); margin:0 auto; max-width:100%; height:auto; border-radius:12px }
+  #support-dialog figcaption { margin-top:14px; font-size:13px }
+}
+@media(max-width:1050px) {
+  body.product-ui.console-ui.dashboard4.reactbits-ui {
+    #protection-hero { grid-template-columns:minmax(0,1fr) }
+    .protection-copy { padding:24px 24px 16px }
+    .scope-summary { padding:10px 24px; border-top:1px solid var(--border) }
+    .scope-item { padding:13px 0 }
+    .scope-summary h3 { margin-top:10px }
+    .protection-connection { padding:14px 24px }
+  }
+}
+@media(max-width:700px) {
+  body.product-ui.console-ui.dashboard4.reactbits-ui {
+    .page-heading { display:grid; grid-template-columns:1fr auto; gap:8px; margin-bottom:18px }
+    .page-heading>div { display:contents }
+    .page-heading p.intro { grid-row:2; grid-column:1/-1; margin:0; font-size:13px }
+    .page-heading h1,.ch-heading h1,.cq-top h1 { font-size:21px }
+    .page-heading button.text-button { padding:8px 10px; font-size:12px }
+    .protection-copy,.card,.settings-card,.recovery-shortcut,.detection-prompt,.operation { padding:17px }
+    #health-title { font-size:22px }
+    #health-note { font-size:13px }
+    .protection-cta { margin-top:18px }
+    .protection-copy { text-align:left }
+    .protection-cta :is(button.primary,button.secondary) { flex:1 1 150px; white-space:nowrap }
+    .assurance,.connection-device,.protection-connection { justify-content:flex-start }
+    .full-backup-heading,.setting-row { flex-direction:column; align-items:stretch }
+    .full-backup-heading>div,.setting-row>div { flex:none }
+    .scope-summary { padding:8px 17px }
+    .scope-item { gap:8px }
+    .scope-item strong { font-size:13px }
+    .protection-connection { padding:14px 17px }
+    .detection-prompt { grid-template-columns:auto 1fr; gap:7px 12px }
+    .detection-prompt>span:last-child { grid-column:2 }
+    .backup-card { grid-template-columns:minmax(0,1fr); gap:13px }
+    .backup-card .section-icon,.finding-mark { display:none }
+    .backup-card button { justify-self:start }
+    .about-card { gap:12px }
+    .about-card img { width:38px; height:38px }
+    .dialog-top { padding:12px 16px }
+    .review-body { padding:16px 16px 0 }
+    .change-diff { grid-template-columns:minmax(0,1fr); gap:5px }
+    .change-diff svg { justify-self:center; transform:rotate(90deg) }
+    .review-actions { flex-direction:column; align-items:stretch; text-align:center }
+    .finding { gap:8px; display:flex; flex-wrap:wrap }
+    .finding-copy { flex:1 1 200px }
+    #checked-time { display:none }
+  }
+}
+@media(max-height:580px) {
+  body.product-ui.console-ui.dashboard4.reactbits-ui .plan-decision { position:static }
+}

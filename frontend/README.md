@@ -1,24 +1,26 @@
 # 工作台前端
 
-## Dashboard 4 布局改造
+## 按任务切换的工作台
 
-当前网络检测页分为浏览器网络、网站连通性、IP 质量三个区块。浏览器网络包含 IPv4、IPv6、DNS 和 WebRTC 概览及来源对照卡；顶部编号链接只做页内定位。检测选项位于默认关闭的抽屉，DNS／WebRTC 也可独立检测。代理三网测速和 VPS 体检已移出当前界面，相关组件不再加载。
+默认进入浏览器网络。顶部切换浏览器网络、IP 质量和网站连通性，保留同一个 iframe 中已挂载的检测器和结果。浏览器选项抽屉只在当前工具下出现。IP、DNS、WebRTC 都可单独重测。代理三网测速和 VPS 体检未加载。[设计依据与回归范围](../docs/UX重构.md)
 
 项目原创部分适用根目录 [非商业许可证](../LICENSE)，禁止商业用途，中文解释见 [许可证说明](../docs/许可证说明.md)。第三方原始及改编组件继续适用各自许可，见 [第三方清单](../THIRD_PARTY_NOTICES.md)。闲置 NetQuality / IPQuality 的 AGPL 源码、派生适配器、VPS 桥接和打包规则已移出公开源码与构建路径；IP 质量仍使用 IPPure。
 
-这是参照 React Bits Pro Dashboard 4 的公开预览、使用本项目既有 React/beUI 独立编写的界面。官方源码需要 Pro 授权，本次没有提取或复用该付费组件。用户指定的 website-rebuild 技能取证、范围边界和有意差异见 [改造记录](../docs/dashboard4-rebuild/REBUILD_PLAN.md)。没有新增依赖、远程字体、示例历史图或虚构指标。
+早期版本参照 React Bits Pro Dashboard 4 的公开预览、使用本项目既有 React/beUI 独立编写的界面。官方源码需要 Pro 授权，本次没有提取或复用该付费组件。用户指定的 website-rebuild 技能取证、范围边界和有意差异见 [改造记录](../docs/dashboard4-rebuild/REBUILD_PLAN.md)。没有新增依赖、远程字体、示例历史图或虚构指标。
 
-样式分别位于 `dashboard4-theme.css`、`dashboard4-workbench.css`、`dashboard4-network.css`。本机服务使用其它端口时，浏览器回归通过 `BEHINDROSE_TEST_URL` 指定地址。
+全局色板在 `dashboard4-theme.css`。工作台、检测和本机页面布局分别在 `task-shell.css`、`task-network.css`、`task-local.css`。Claude 子页使用 `claude-*.css`。本机服务使用其他端口时，浏览器回归通过 `BEHINDROSE_TEST_URL` 指定地址。
 
 网站品牌图标、国旗、字体与界面图片随程序本地分发，打开页面不请求第三方图标服务。服务 SVG 的来源、版本与原始字节哈希记录在 `Assets/diagnostics/service-icons/manifest.json`；YouTube、微信使用 Font Awesome Free 6.7.2，其余图形来自既有 Lobe icons。字符图标和自定义网站的通用图标直接由本地组件渲染。发布资源使用显式逻辑路径，保留目录连字符，避免 SDK 命名空间改写导致 EXE 内的图标与国家数据库无法读取。
 
-网站检测不会因浏览器网络正在采样而一直禁用。用户点击“检测本组”时，先通过浏览器采样生命周期接口取消并等待当前采样结束，保留已取得的数据，再启动网站请求；界面事先显示说明。网站批次自身仍阻止重复启动，组合检测继续先完成浏览器采样再测网站。开发服务可加 `--no-watch` 验证已生成的前端资源，避免测试期间重新生成开发构建。
+网站检测不会因浏览器网络正在采样而一直禁用。用户点击“停止浏览器采样并检测本组”时，先通过浏览器采样生命周期接口取消并等待当前采样结束，保留已取得的数据，再启动网站请求；界面事先显示说明。网站批次自身仍阻止重复启动，组合检测继续先完成浏览器采样再测网站。开发服务可加 `--no-watch` 验证已生成的前端资源，避免测试期间重新生成开发构建。
 
 ## 一键配置入口
 
-侧栏只保留“网络检测 / 一键配置 / 恢复记录”，帮助与关于位于底部。原配置概览和 DNS 配置统一到 `#overview`；旧 `#repair` 链接自动转到同一页面，不再展示范围勾选或另一套配置页。
+侧栏包含网络检测、一键配置、Claude Code、恢复记录，帮助与关于位于底部。旧 `#repair` 转到 `#overview`。Claude 子页支持 `#claude`、`#claude-privacy`、`#claude-services` 和 `#claude-recovery`，打开链接不会应用设置。
 
-点击“一键配置”才请求内置方案（`Tun | ChromeDns | EdgeDns | FirefoxDns | DisableClashIpv6`，掩码 47），统一检查系统与三款受支持浏览器的 DNS 策略，保留当前上游 DNS 服务。方案直接复用原计划与备份/恢复机制：预览具体改动，确认后才申请管理员权限并执行。只打开页面、查看预览和本次浏览器回归都不会写本机配置；已配置时按钮前往检测。宿主不兼容或存在不可修改/管理员管理的策略时显示具体状态，阻止静默应用部分方案。宿主按标准目录、YAML 结构和目标字段校验，版本号仅作参考；检查、预览和执行共用结构约束。
+系统“一键配置”生成固定方案（`Tun | ChromeDns | EdgeDns | FirefoxDns | DisableClashIpv6 | SingMix`，掩码 111）。先显示调整范围和差异，确认后才请求授权、备份和执行。只有可识别且不受限制的配置可应用。已保存时首选检查实际出口，再次配置仍要求新的预览和确认。
+
+Claude Code 一键配置仅向本机接口提交一次 `claude-proxy-configure`。端口归属、备份、写入和复核由本机服务处理。成功后提供检查入口，检查需主动启动。
 
 ## IP 质量来源（2026-10-18）
 
@@ -30,44 +32,34 @@
 
 ## DNS 与 WebRTC 来源
 
-`myip-diagnostics.ts` 将 `ipleak-dns.ts` 和固定版本 MyIP WebRTC 模块接到既有检测引擎，打入现有 `network-ui.js`，桌面资源和开发网页共用。DNS 直接使用 IPLeak.net 的浏览器跨域 GET：同一 40 位会话加递增域名序号，顺序请求最多 300 次；第 100 次起下一次采样间隔为 1 秒，之前为 1 毫秒。每次响应包含累积解析器与命中次数，卡片按首次出现顺序保留，命中次数直接更新而不相加。归属来自 IPLeak 公开 JSON API，最多 4 个并行查询，每个 IP 每次运行仅查询一次；失败显示归属未取得，不移除已采到的地址。
+`myip-diagnostics.ts` 将 `ipleak-dns.ts` 和固定版本 MyIP WebRTC 模块接到既有检测引擎，打入现有 `network-ui.js`，桌面资源和开发网页共用。DNS 直接使用 IPLeak.net 的浏览器跨域 GET：同一 40 位会话加递增域名序号。默认顺序采样 5 次，采样和归属共用 6 秒上限，完成采样后最多再等 1 秒补充归属。手动选择连续采样后，最多请求 300 次，第 100 次起下一次采样间隔为 1 秒，之前为 1 毫秒。每次响应包含累积解析器与命中次数，卡片按首次出现顺序保留，命中次数直接更新而不相加。归属来自 IPLeak 公开 JSON API，最多 4 个并行查询，每个 IP 每次运行仅查询一次；失败显示归属未取得，不移除已采到的地址。
 
-所有采样和归属请求均由当前浏览器执行，省略 Cookie、认证与 Referrer；无本机 DNS RPC，也不修改系统代理、浏览器或 DNS 设置。没有自动采样。停止会取消浏览器请求和采样间隔，保留部分结果，迟到响应不能污染旧结果或下一次运行。应用对归属接口增加 10 秒超时和响应大小限制，DNS 采样本身沿用官网串行请求，仍可随时停止。
+所有采样和归属请求均由当前浏览器执行，省略 Cookie、认证与 Referrer；无本机 DNS RPC，也不修改系统代理、浏览器或 DNS 设置。没有自动采样。停止会取消浏览器请求和采样间隔，保留部分结果，迟到响应不能污染旧结果或下一次运行。连续采样整轮最长 8 分钟，单个采样请求超时 12 秒时结束本轮。单次归属查询最长 10 秒，受本轮剩余时间限制。
 
-`npm run test:ipleak-dns` 用离线模拟验证 300 次协议与时间间隔、累积命中次数、归属、失败、停止和迟到响应。`npm test` 验证真实浏览器跨域请求路径（服务返回使用模拟）、卡片、复制报告、独立采样、八项摘要和手机布局。测试不会写入本机代理配置。WebRTC 来源记录仍由 `npm run test:myip-diagnostics` 校验。
+`npm run test:ipleak-dns` 用离线模拟验证 5 次快速采样、超时保留结果、300 次协议与时间间隔、累积命中次数、归属、失败、停止和迟到响应。`npm test` 验证真实浏览器跨域请求路径（服务返回使用模拟）、卡片、复制报告、独立采样、八项摘要和手机布局。测试不会写入本机代理配置。WebRTC 来源记录仍由 `npm run test:myip-diagnostics` 校验。
 
-## React Bits UI 升级
+## 组件与历史记录
 
-已接入 React Bits 的 DotGrid、BlurText、GradientText、SpotlightCard、AnimatedContent、CountUp、ClickSpark、ShinyText 和 StarBorder。官方 TS-CSS 来源与 SHA-256 保存在 `reactbits-provenance.json`，原始注册表快照仅留本地并从公开清单排除，14 个原始组件和样式文件保存在 `src/components/reactbits/`，未修改源码。集成层为 `src/reactbits-integration.tsx`，颜色和布局适配为 `src/reactbits-ui.css`；减少动态效果时使用静态替代，后台页面停止点阵绘制。
+原始组件和许可记录保留在 `src/components/reactbits/` 和 `reactbits-provenance.json`。当前检测按钮仍复用 ClickSpark，开启减少动效后使用静态呈现。页面标题、读数和对话框直接渲染，移除了每次状态变化时重新遍历和包装原生控件的逻辑。
 
-网络检测、概览、防护设置、恢复记录、偏好设置、设备认证弹窗和移动版的真实截图，以及九个官方组件预览截图，集中在 `../docs/ui-reactbits-2026-10-02/`。`UI升级对照.html` 内嵌所有图片，可离线打开；`capture-manifest.json` 记录拍摄 URL、时间、数据来源及源码 SHA-256。截图读取真实本机接口，没有替换 API 数据，没有执行外网检测、激活、修复或恢复写入。
+历史版本的网络检测、概览、防护设置、恢复记录、偏好设置、设备认证弹窗和移动版截图，以及九个官方组件预览截图，集中在 `../docs/ui-reactbits-2026-10-02/`。`UI升级对照.html` 内嵌所有图片，可离线打开；`capture-manifest.json` 记录拍摄 URL、时间、数据来源及源码 SHA-256。截图读取真实本机接口，没有替换 API 数据，没有执行外网检测、激活、修复或恢复写入。
 
-```powershell
-# 开发服务已运行时，重新拍摄本地界面和官方组件
-node scripts/capture-upgrade.mjs
-# 官方图片已经保存时，只刷新本地截图与校验
-node scripts/capture-upgrade.mjs --reuse-official
-node scripts/build-upgrade-report.mjs
-node scripts/verify-upgrade-report.mjs
-# 可选：通过本机 4318 端口查看对照 HTML
-node scripts/report-server.mjs
-```
+当前版本由 `node frontend/scripts/capture-readme.mjs` 在仓库根目录启动独立内存演示服务，生成 README 截图和校验记录。
 
 React Bits 许可是 MIT + Commons Clause，见 `../licenses/react-bits-LICENSE.md`。组件用途、真实界面与官网预览逐项对应，未把项目自己的 DOM 桥接、布局和检测逻辑描述为组件库提供的能力。
 
 ## 基础控件
 
-使用统一功能侧栏、顶部标签与主内容、右侧连接面板、底部状态条。左侧快捷图标栏已合入功能侧栏，避免重复导航；主题切换与设备认证统一置于侧栏底部。默认进入网络检测。浅色为首次默认主题，已有主题偏好继续保留；窄屏的功能侧栏使用 beUI 的移动面板，连接面板通过右上角按钮打开。
+使用深色工作台、侧栏、上下文工具导航和底部状态条。窄窗口通过 beUI 移动面板访问侧栏，浏览器选项从右上角打开。切换工具通过 URL 片段完成，支持浏览历史。
 
 优先复用 [beUI Motion](https://beui.dev/components/motion) 的实际源码，而非自行模仿组件动效。组件和关联工具文件保存在 `src/components/motion`、`src/lib`，原始注册表响应在 `registry`，下载日期为 2026-10-02。第三方 MIT 许可见 `../licenses/beui-LICENSE.txt`。现有检测、配置、认证逻辑继续独立维护。
 
 | beUI 组件 | 使用位置 |
 | --- | --- |
 | Animated Sidebar | 功能导航、收起侧栏、移动菜单及焦点管理 |
-| Tabs | 五个工作台标签，使用 underline 与弹簧指示器 |
-| Button | 侧栏底部操作、检测开始/停止/复制/清空、右侧操作、设备认证 |
-| Switch | 公网 IP、DNS、WebRTC、地区查询选项 |
-| Tooltip | 侧栏主题按钮的悬停与键盘焦点说明 |
+| Button | 侧栏底部操作、检测开始/停止/复制/清空、右侧选项 |
+| Switch | 公网 IP、DNS、WebRTC 检测选项 |
+| Tooltip | 检测项与网站采样的说明 |
 | Animated Badge | 右侧采样状态 |
 | Shared Layout Background | Sidebar 关联的选中与悬停背景 |
 
@@ -75,7 +67,7 @@ React Bits 许可是 MIT + Commons Clause，见 `../licenses/react-bits-LICENSE.
 
 原始组件仅作两项交互适配：SidebarMenuButton 增加组合标签收起后的可访问名称；TabsList 增加左右方向键、Home、End 导航。原始快照保留在 `registry`，可以核对复用来源与局部修改。
 
-控件保留 beUI 默认尺寸、圆角和动效：Switch 为 48×28，主按钮高 40，辅助按钮高 32，状态徽标使用原始 `sm` 规格。Tailwind 工具类直接作用于控件；只对 beUI 控件做浏览器基础样式重置，避免旧页面 CSS 覆盖组件。业务说明文字至少 12px，保留统一语义色；解析路径默认收起，出口数据集中在主区卡片中展示。
+布局测试会检查主按钮尺寸、首屏位置和文字截断。通过 `npm run test:ux` 可单独运行 9 个页面的宽度与路径回归。
 
 ```powershell
 cd frontend

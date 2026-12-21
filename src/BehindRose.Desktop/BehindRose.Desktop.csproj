@@ -17,7 +17,9 @@
     <EmbeddedResource Include="Assets/avatar-source.png" LogicalName="Assets/avatar-source.png" />
     <Watch Include="**/*.xaml" Exclude="**/bin/**;**/obj/**" />
     <Resource Include="Assets/avatar.ico" />
-    <EmbeddedResource Include="Assets/workbench/**/*" Exclude="Assets/workbench/**/*.brclash;Assets/workbench/**/ClashBackups/**/*" LogicalName="Assets/workbench/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- Archived guide sources remain available to source-history checks only. -->
+    <Compile Remove="ClaudeHandbookResources.cs" />
+    <EmbeddedResource Include="Assets/workbench/**/*" Exclude="Assets/workbench/claude-handbook*;Assets/workbench/claude-handbook-*/**/*;Assets/workbench/claude-windows-handbook.zip;Assets/workbench/claude-guide.md;Assets/workbench/**/*.brclash;Assets/workbench/**/ClashBackups/**/*" LogicalName="Assets/workbench/%(RecursiveDir)%(Filename)%(Extension)" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 </Project>

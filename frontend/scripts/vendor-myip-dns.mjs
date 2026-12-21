@@ -92,9 +92,22 @@ function createRun(signal) {
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
       cache: 'no-store',
+      ...(init.mode === 'no-cors' ? {} : { redirect: 'error' }),
     });
     signal.throwIfAborted();
-    return response;
+    // The provider functions only need ok/json/text. Bound decoded bytes
+    // before any provider parser sees a response, including compressed bodies.
+    if (!response.body) return response;
+    if (!response.ok) { void response.body.cancel().catch(() => {}); return response; }
+    let size = 0;
+    const limited = response.body.pipeThrough(new TransformStream({
+      transform(chunk, controller) {
+        size += chunk.byteLength;
+        if (size > 256 * 1024) throw new Error('DNS response too large');
+        controller.enqueue(chunk);
+      },
+    }));
+    return new Response(limited);
   };
 
   // Original common/fetch-with-timeout.js function, including its 5s default.
@@ -194,7 +207,7 @@ await writeFile(path.join(root, 'dns-provenance.json'), JSON.stringify({
   defaultProviders: metadata.slice(0, slotCount), standbyProviders: metadata.slice(slotCount),
   sourceSha256: sourceHashes, extractedSha256: extractionHashes,
   extraction: 'Function bodies unchanged; static ES module imports/exports removed for lexical embedding.',
-  hostAdaptation: 'Per-run fetch injection with parent cancellation and no credentials/referrers; 200ms startup stagger; await full fallback settlement instead of upstream 6s report race.',
+  hostAdaptation: 'Per-run fetch injection with parent cancellation, no credentials/referrers and a 256 KiB decoded body limit; 200ms startup stagger; await full fallback settlement instead of upstream 6s report race.',
   metadata: 'Resolver IP only. Country/ASN enrichment is the host responsibility; no MyIP MaxMind or authenticated enhanced DNS endpoint.',
 }, null, 2) + '\n');
 await writeFile(path.join(root, 'dns-source-hashes.json'), JSON.stringify(Object.entries(sourceHashes).map(([sourcePath, sha256]) => ({ path: sourcePath, sha256 })), null, 2) + '\n');

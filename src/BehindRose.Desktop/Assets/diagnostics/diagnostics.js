@@ -4,7 +4,12 @@
   const R = window.RoseCheck;
   const $ = id => document.getElementById(id);
   const providers = window.RoseMyIP.stunProviders;
-  const dnsProviders = window.RoseMyIP.dnsProviders;
+  const { dnsProviders, dnsModes } = window.RoseMyIP;
+  const dnsHints = {
+    quick: 'IPLeak 采样 5 次，可能遗漏偶尔出现的解析器。',
+    continuous: 'IPLeak 最多采样 300 次。完整采样至少 3 分 20 秒，可随时停止并保留结果。',
+    cross: '每路取一个代表地址。可能访问 IP-API、Surfshark、MyIPStack、Fastly、Bash.ws、BrowserLeaks 和 IPLeak。',
+  };
   const labels = { idle: '未检测', running: '检测中', ready: '已取得结果', failed: '检测失败', cancelled: '已停止', unavailable: '无法确认', skipped: '未选择' };
   const tones = { idle: 'neutral', running: 'active', ready: 'ok', failed: 'error', cancelled: 'warning', unavailable: 'warning', skipped: 'neutral' };
   const blank = () => ({ status: 'idle', address: '', note: '等待检测', geo: '未查询', onlineGeo:'unqueried', timestamp: '', country: null, city: '', network: '' });
@@ -18,7 +23,7 @@
     try { window.chrome?.webview?.postMessage({ kind, epoch, statuses }); } catch { }
   }
   let lastTime = '';
-  let lastScope = '';
+  let lastScope = '', combinedReport = '', outcome = 'idle', sampleId = 0;
   let copyFeedbackTimer;
   const countryCache = new Map(), countryTasks = new Map();
   const qualityReports = new Map();
@@ -65,7 +70,22 @@
     $(id).dataset.state = status;
   }
   function freshDns() {
-    return { status: 'idle', note: '采用连续 DNS 采样，结果实时显示，可随时停止。', rows: [], timestamp: '', sources: dnsProviders.map((p, slot) => ({ slot, sourceId: p.id, sourceName: p.name, status: 'idle', note: '等待检测' })) };
+    const mode = $('dns-mode').value;
+    if (mode === 'cross') return { mode, cross: true, status: 'idle', note: '多来源快查', rows: [], timestamp: '', sources: window.RoseMyIP.initialCrosscheck() };
+    const plan = dnsModes[mode];
+    return { mode, status: 'idle', note: plan.label, rows: [], timestamp: '', sources: dnsProviders.map((p, slot) => ({
+      slot, sourceId: p.id, sourceName: p.name, status: 'idle', note: '等待检测',
+      completedQueries: 0, totalQueries: plan.queries,
+    })) };
+  }
+  function dnsProgress() {
+    if (dns.cross) {
+      const done = dns.sources.filter(row => !['idle', 'running'].includes(row.status)).length;
+      return { done, total: dns.sources.length, unit: '路', details: false };
+    }
+    const { completedQueries: done, totalQueries: total } = dns.sources[0];
+    const details = done === total && dns.rows.some(row => row.metadataStatus === 'loading');
+    return { done, total, unit: '次', details };
   }
   function freshRtc() {
     return providers.map(p => ({ ...p, status: 'idle', addresses: [], note: '等待检测' }));
@@ -94,27 +114,50 @@
     $(prefix + '-time').textContent = data.timestamp;
   }
   function renderDns() {
+    const selected = $('dns-mode').value;
+    const method = dns.cross ? '多来源快查 · 代表地址' : dnsModes[dns.mode].label + ' · IPLeak';
+    $('dns-method-description').textContent = method;
+    $('dns-mode-hint').textContent = (dns.mode !== selected ? '下次检测生效。' : '') + dnsHints[selected];
+    if (active?.selected.dns && dns.status === 'running') progress(active);
     const sourceRoot = $('dns-source-list');
     if (sourceRoot) {
       sourceRoot.replaceChildren();
-      dns.sources.forEach(source => {
+      if (dns.cross) {
+        const card = element('div', undefined, 'dns-source');
+        card.dataset.state = dns.status;
+        card.append(element('span', '多来源快查', 'dns-source-label'), element('span', dns.note, 'dns-source-method'));
+        sourceRoot.append(card);
+        const slots = element('div', undefined, 'dns-cross-slots');
+        const originalSources = window.RoseMyIP.initialCrosscheck();
+        for (const source of dns.sources) {
+          const slot = element('div');
+          slot.dataset.state = source.status;
+          const original = originalSources[source.slot];
+          const fallback = original.sourceId !== source.sourceId;
+          slot.append(element('strong', (fallback ? original.sourceName + ' → ' : '') + source.sourceName),
+            element('span', source.address || labels[source.status]));
+          slots.append(slot);
+        }
+        sourceRoot.append(slots);
+      } else dns.sources.forEach(source => {
         const card = element('div', undefined, 'dns-source');
         card.dataset.state = source.status;
-        card.append(element('span', 'DNS 检测', 'dns-source-label'), element('span', '连续采样 · 最多 300 次 · 可随时停止', 'dns-source-method'));
-        if (source.status !== 'idle') card.append(element('span', (source.completedQueries || 0) + ' / ' + (source.totalQueries || 300) + ' 次请求' + (typeof source.serverCount === 'number' ? ' · ' + source.serverCount + ' 个服务器' : '') + (source.failedQueries ? ' · ' + source.failedQueries + ' 次失败' : ''), 'dns-source-progress'));
+        card.append(element('span', 'DNS 检测', 'dns-source-label'), element('span', method, 'dns-source-method'));
+        if (source.status !== 'idle') card.append(element('span', (source.completedQueries || 0) + ' / ' + source.totalQueries + ' 次请求' + (typeof source.serverCount === 'number' ? ' · ' + source.serverCount + ' 个服务器' : '') + (source.failedQueries ? ' · ' + source.failedQueries + ' 次失败' : ''), 'dns-source-progress'));
         sourceRoot.append(card);
       });
     }
     // The summary is optional so the desktop and standalone engine remain compatible.
     const summary = $('dns-overview-count');
     if (summary) {
+      summary.closest('.dashboard-metric').dataset.state = dns.status;
       summary.replaceChildren(document.createTextNode(dns.rows.length ? String(dns.rows.length) : '—'), element('span', '个解析器'));
       $('dns-overview-state').textContent = dns.status === 'idle' ? '等待检测' : dns.status === 'running' ? '正在采样' : dns.rows.length ? '已取得解析来源' : dns.status === 'skipped' ? '本次未选择 DNS' : dns.status === 'cancelled' ? '采样已停止' : '未取得解析数据';
     }
     badge('dns-status', dns.status);
     $('dns-status').closest('.dns-card').dataset.state = dns.status;
     $('dns-note').textContent = dns.note;
-    $('dns-note').hidden = ['idle', 'ready', 'running', 'skipped'].includes(dns.status);
+    $('dns-note').hidden = dns.cross || ['idle', 'ready', 'running', 'skipped'].includes(dns.status);
     $('dns-time').textContent = dns.timestamp;
     const root = $('dns-rows'); root.replaceChildren();
     $('dns-metrics').hidden = !dns.rows.length;
@@ -127,6 +170,11 @@
     $('dns-note').textContent = dns.note;
     for (const resolver of dns.rows) {
       const card = element('li', undefined, 'dns-resolver-card');
+      if (dns.cross) {
+        card.append(element('strong', resolver.address, 'dns-result-ip mono'), element('p', resolver.sources.join(' · '), 'dns-cross-names'));
+        root.append(card);
+        continue;
+      }
       // Change presentation only. Do not translate/enrich country data,
       // canonicalize IP strings, regroup, sort or deduplicate upstream rows.
       const hostname = String(resolver.hostname ?? '');
@@ -190,24 +238,107 @@
       $('rtc-overview-state').textContent = skipped ? '本次未选择 WebRTC' : running ? '正在采样 · ' + successes + ' / ' + providers.length + ' 个来源有结果' : settled ? successes + ' / ' + providers.length + ' 个来源有结果' : '等待检测';
       overview.closest('.dashboard-metric')?.setAttribute('data-state', running ? 'running' : skipped ? 'skipped' : settled ? successes === providers.length ? 'ready' : 'unavailable' : 'idle');
     }
+    $('rtc-status').closest('.rtc-card').dataset.state = running ? 'running' : skipped ? 'skipped' : settled ? 'complete' : 'idle';
     if (running) badge('rtc-status', 'running', successes + ' / ' + providers.length + ' 个来源有结果');
     else if (rtc.every(row => row.status === 'skipped')) badge('rtc-status', 'skipped');
     else if (settled) badge('rtc-status', successes === providers.length ? 'ready' : 'unavailable', successes + ' / ' + providers.length + ' 个来源有结果');
     else badge('rtc-status', 'idle');
     renderObservation();
   }
+  const probes = ['ip', 'dns', 'rtc'];
+  const names = { ip: '公网 IP', dns: 'DNS 解析来源', rtc: 'WebRTC 出口对照' };
+  function dnsProgressLabel() {
+    const { done, total, details } = dnsProgress();
+    return details ? '查询归属' : done + ' / ' + total;
+  }
+  function dnsRunDescription() {
+    if (dns.cross) return 'DNS 多来源快查最长 15 秒。';
+    return dns.mode === 'quick' ? 'DNS 采样 5 次，最长 6 秒。' : 'DNS 连续采样最多 300 次，最长 8 分钟，可随时停止。';
+  }
+  function presentSample() {
+    const selected = probes.filter(key => $('select-' + key).checked);
+    const readyToRun = selected.length || $('select-connect').checked;
+    const browser = $('browser-network');
+    const website = window.RoseConnectivity?.isRunning();
+    browser.dataset.stage = active ? 'running' : lastTime ? 'complete' : 'idle';
+    $('website-running').hidden = !website || Boolean(active);
+    $('start').disabled = !!active || !!website || !readyToRun;
+    $('scope-label').textContent = active?.scope && active.scope !== 'all' ? '单项 · ' + names[active.scope]
+      : selected.length ? '已选 ' + selected.length + ' 项' : '未选检测项';
+    $('network-actions').querySelector('.network-secondary-actions').hidden = Boolean(active) || !lastTime;
+    $('sample-title').textContent = lastTime ? '检测结果' : '单项检测';
+    const preserved = [ip4, ip6, dns, ...rtc].some(row => row.sampleId && row.sampleId !== sampleId);
+    $('sample-hint').textContent = !lastTime ? '单独运行，不影响其他项目' : preserved ? '其他项目保留原采样' : '仅代表当前环境';
+    $('scan-description').textContent = !readyToRun && !active
+      ? '请在检测项中至少选择一项，或单独检测下方项目。'
+      : active && active.selected.dns && dns.status === 'running'
+      ? dnsProgress().details ? 'DNS 采样已结束，正在补充归属信息。' : dnsRunDescription()
+      : active ? '各项完成后会实时显示结果，可随时停止。'
+      : lastTime ? $('overall').textContent : selected.length === 3
+      ? '对照公网 IP、DNS 解析来源与 WebRTC 出口，查看哪些连接需要核对。'
+      : '本次将检测' + selected.map(key => names[key]).join('、') + '。';
+    if (!lastTime && selected.includes('dns')) {
+      $('scan-description').textContent = (selected.length === 3 ? '对照公网 IP、DNS 解析来源与 WebRTC 出口。' : $('scan-description').textContent)
+        + dnsRunDescription();
+    }
+    const base = [ip4.address, ip6.address].filter(Boolean);
+    const mismatch = rtc.some(row => row.addresses.some(address => R.compare(address, base).tone === 'warning'));
+    function branch(key, rows, result, different = false) {
+      const pending = rows.some(row => row.status === 'running');
+      const cancelled = rows.some(row => row.status === 'cancelled');
+      const called = rows.some(row => !['idle', 'skipped'].includes(row.status));
+      const complete = rows.every(row => row.status === 'ready');
+      const chosen = active ? active.selected[key] : selected.includes(key);
+      const state = pending ? 'running' : different ? 'warning' : complete ? 'ready' : called ? 'partial' : chosen ? 'idle' : 'skipped';
+      $('probe-' + key).dataset.state = state;
+      $('probe-' + key + '-value').textContent = pending
+        ? key === 'dns' ? dnsProgressLabel() : '检测中'
+        : different ? '出口不同' : cancelled ? '已停止' : called ? result : chosen ? '待检测' : '未选';
+    }
+    const stopped = outcome === 'stopped';
+    const timedOut = outcome === 'timeout';
+    const dnsTimeout = timedOut && dns.sampleId === sampleId && dns.sources[0]?.timedOut;
+    const incomplete = [ip4, ip6, dns, ...rtc].some(row => ['failed', 'unavailable', 'cancelled'].includes(row.status));
+    $('browser-network-title').textContent = active ? active.scope === 'all' ? '正在检测浏览器网络' : '正在检测' + names[active.scope]
+      : !lastTime ? '检查浏览器出口' : stopped ? '已停止检测' : dnsTimeout ? 'DNS 采样超时' : timedOut ? '部分检测超时'
+      : mismatch ? 'WebRTC 出口不同' : incomplete || outcome === 'error' ? '部分结果待核对' : '本次检测已结束';
+    if (lastTime && !active && readyToRun) {
+      $('scan-description').textContent = dnsTimeout
+        ? (dns.rows.length ? '已保留 ' + dns.rows.length + ' 个解析器。' : '未取得解析器记录。') + '可重新检测 DNS，或切换到多来源快查。'
+        : stopped || timedOut ? '保留了已取得的结果。可以单独重测未完成的项目。'
+        : mismatch ? '映射地址与同协议公网 IP 不同，请核对分流、节点和网卡设置。'
+        : incomplete ? '未获得完整数据的项目不能判定为通过。可在下方单独重测。'
+        : lastScope === '所选检测项目' ? '可复制本次报告，或再次检测以比较出口地址的变化。'
+        : lastScope + '已更新。' + (preserved ? '其他项目保留各自上次采样。' : '可再次检测以比较出口变化。');
+    }
+    const ipTarget = [ip4, ip6].some(row => row.sampleId) ? '#ipv4-title' : '#ip-task';
+    if ($('probe-ip').hash !== ipTarget) $('probe-ip').href = ipTarget;
+    branch('ip', [ip4, ip6], base.length + ' / 2 个地址');
+    branch('dns', [dns], dns.rows.length ? dns.rows.length + ' 个解析器' : '待确认');
+    branch('rtc', rtc, rtc.filter(row => row.status === 'ready').length + ' / ' + rtc.length + ' 个来源', mismatch);
+  }
   function renderObservation() {
+    presentSample();
     const baseline = [ip4.address, ip6.address].filter(Boolean);
     const different = rtc.filter(row => row.addresses.some(address => R.compare(address, baseline).tone === 'warning'));
     const incomplete = [ip4, ip6, dns, ...rtc].filter(row => ['failed', 'unavailable', 'cancelled'].includes(row.status));
     $('observation').hidden = !different.length && !incomplete.length;
     $('observation').dataset.tone = different.length ? 'warning' : 'neutral';
     $('observation-icon').replaceChildren(icon(different.length ? 'alert' : 'info'));
-    $('observation-title').textContent = different.length ? different.length + ' 个 WebRTC 来源的出口不同' : incomplete.length + ' 项采样未取得完整结果';
-    $('observation-note').textContent = different.length ? different.map(x => x.name).join('、') + ' 与同协议公网 IP 不一致，建议核对分流。' : '请查看对应项目；超时或无结果不能视为检测通过。';
-    $('observation-link').hidden = !different.length;
+    const gaps = [[ip4, 'IPv4'], [ip6, 'IPv6'], [dns, 'DNS']].filter(([row]) => incomplete.includes(row)).map(([,name]) => name);
+    const missingRtc = rtc.filter(row => incomplete.includes(row));
+    if (missingRtc.length) gaps.push('WebRTC（' + missingRtc.length + ' 个来源）');
+    $('observation-title').textContent = different.length ? '出口不一致' : '数据不完整';
+    $('observation-note').textContent = different.length ? different.map(x => x.name).join('、') : gaps.join('、');
+    const link = $('observation-link');
+    link.href = different.length || missingRtc.length ? '#rtc-title' : incomplete.includes(dns) ? '#dns-title'
+      : incomplete.includes(ip4) ? '#ipv4-title' : '#ipv6-title';
+    link.replaceChildren(document.createTextNode('查看详情'), icon('chevron'));
   }
-  function render() { renderIp('ip4', ip4); renderIp('ip6', ip6); renderDns(); renderRtc(); $('geo-retry').hidden = ![ip4,ip6].some(data => data.address && data.onlineGeo !== 'ready'); }
+  function render() {
+    renderIp('ip4', ip4); renderIp('ip6', ip6); renderDns(); renderRtc();
+    $('geo-retry').hidden = ![ip4,ip6].some(data => data.address && data.onlineGeo !== 'ready');
+  }
 
   // Browser fetches are deliberate: native/server-side probes would measure a different path.
   async function request(url, ctx, { timeout = 8000, mode = 'cors', json = true } = {}) {
@@ -241,14 +372,23 @@
     }
   }
 
+  async function echoIp(family, ctx) {
+    const url = family === 4 ? 'https://api.ipify.org?format=json' : 'https://api6.ipify.org?format=json';
+    const result = await request(url, ctx);
+    const parsed = R.ip(result && result.ip);
+    if (!parsed || parsed.family !== family) throw new Error('服务没有返回预期协议的有效 IP');
+    return parsed;
+  }
+  window.RoseEchoIp = async (family, signal) => {
+    if (signal.aborted || ![4, 6].includes(family)) return null;
+    try { return (await echoIp(family, { controller: { signal } })).address; }
+    catch { return null; }
+  };
   async function probeIp(family, ctx) {
     const data = family === 4 ? ip4 : ip6;
-    const url = family === 4 ? 'https://api.ipify.org?format=json' : 'https://api6.ipify.org?format=json';
     data.status = 'running'; data.note = '正在请求 ipify IPv' + family + ' 接口…'; render();
     try {
-      const result = await request(url, ctx);
-      const parsed = R.ip(result && result.ip);
-      if (!parsed || parsed.family !== family) throw new Error('服务没有返回预期协议的有效 IP');
+      const parsed = await echoIp(family, ctx);
       data.address = parsed.address; data.status = 'ready'; data.timestamp = now();
       data.note = '本次浏览器访问 ipify 时显示的公网地址';
       data.geo = '本地国家查询中…'; render();
@@ -281,8 +421,33 @@
     [ip4,ip6].filter(data=>data.address===parsed.address).forEach(enrichFromQuality);render();
   });
 
+  async function probeCrosscheck(ctx) {
+    const signal = ctx.controller.signal;
+    const update = (sources, finished) => {
+      if (active !== ctx) return;
+      const { rows, distinct, complete } = window.RoseMyIP.summarizeCrosscheck(sources);
+      dns.sources = sources;
+      dns.rows = rows;
+      dns.status = !finished ? 'running' : signal.aborted ? 'cancelled' : complete ? 'ready' : 'unavailable';
+      dns.note = (signal.aborted ? '已停止 · ' : '') + distinct + ' 个独立来源返回结果（共 4 路）' +
+        (finished && !complete ? ' · 采样不完整，不能视为无泄漏' : ' · 同一备用来源只计一次');
+      if (finished) dns.timestamp = now();
+      renderDns();
+    };
+    update(dns.sources, false);
+    try {
+      const sources = await window.RoseMyIP.crosscheckDns(signal, rows => update(rows, false));
+      update(sources, true);
+    } catch {
+      dns.status = signal.aborted ? 'cancelled' : 'unavailable';
+      dns.note = '未完成快查，请重试。没有结果不能视为无泄漏。';
+      dns.timestamp = now();
+      renderDns();
+    }
+  }
   async function probeDns(ctx) {
-    dns.status = 'running'; dns.note = '正在开始 DNS 连续采样…'; renderDns();
+    if (dns.cross) return probeCrosscheck(ctx);
+    dns.status = 'running'; dns.note = '正在开始 DNS ' + dnsModes[dns.mode].label + '…'; renderDns();
     try {
       const sources = await window.RoseMyIP.probeDns(ctx.controller.signal, source => {
         if (active !== ctx || ctx.controller.signal.aborted) return;
@@ -290,8 +455,9 @@
         dns.rows = (source.rows || []).map(resolver => ({ ...resolver, sources: [source.sourceName] }));
         dns.note = source.note;
         renderDns();
-      });
+      }, dns.mode);
       if (active !== ctx) return;
+      ctx.dnsTimedOut = sources[0]?.timedOut;
       dns.sources = sources;
       dns.rows = sources.flatMap(source => (source.rows || []).map(resolver => ({ ...resolver, address: resolver.ip_address, sources: [source.sourceName] })));
       const complete = sources.length === 1 && sources[0].status === 'ready';
@@ -330,14 +496,18 @@
 
   function toggleControls(running) {
     const busy = running || Boolean(window.RoseConnectivity?.isRunning());
-    $('start').disabled = busy; $('stop').disabled = !busy; $('clear').disabled = busy;
+    if ($('dns-mode')) $('dns-mode').disabled = busy;
+    const swapFocus = document.activeElement === $(running ? 'start' : 'stop');
+    $('stop').disabled = !running; $('clear').disabled = busy || !lastTime;
+    presentSample();
+    if (swapFocus) $(running ? 'stop' : 'start').focus({ preventScroll: true });
     ['select-ip', 'select-dns', 'select-rtc', 'select-connect'].forEach(id => { $(id).disabled = busy; });
     $('copy').disabled = busy || !lastTime;
-    for (const scope of ['dns', 'rtc']) {
+    for (const scope of probes) {
       const button = $(scope + '-run');
       if (!button) continue;
       const stopping = running && active?.scope === scope;
-      const name = scope === 'dns' ? 'DNS' : 'WebRTC';
+      const name = scope === 'ip' ? 'IP' : scope === 'dns' ? 'DNS' : 'WebRTC';
       button.disabled = busy && !stopping;
       button.dataset.running = String(stopping);
       button.setAttribute('aria-label', stopping ? '停止 ' + name + ' 检测' : '检测 ' + name);
@@ -346,9 +516,20 @@
     window.dispatchEvent(new CustomEvent('browser-sampling-state', { detail: { running: Boolean(active) } }));
   }
   function progress(ctx) {
-    const percent = ctx.total ? Math.round(ctx.done / ctx.total * 100) : 0;
-    $('progress-fill').style.width = percent + '%'; $('progress').setAttribute('aria-valuenow', String(percent));
-    $('progress-text').textContent = ctx.done + ' / ' + ctx.total;
+    let completed = ctx.done;
+    let text = ctx.done + ' / ' + ctx.total;
+    if (ctx.selected.dns && dns.status === 'running') {
+      const { done, total, unit, details } = dnsProgress();
+      completed += done / total;
+      const part = done + ' / ' + total + ' ' + unit;
+      text = ctx.total === 1 ? part : text + ' 项 · DNS ' + part;
+      if (details) text += ' · 查询归属';
+    }
+    const percent = ctx.total ? Math.round(completed / ctx.total * 10000) / 100 : 0;
+    $('progress-fill').style.width = percent + '%';
+    $('progress').setAttribute('aria-valuenow', String(percent));
+    $('progress').setAttribute('aria-valuetext', text);
+    $('progress-text').textContent = text;
   }
   // Share the execution lock and native lifecycle, but keep each section's
   // visible progress and report metadata scoped to its own probes.
@@ -366,13 +547,33 @@
     }
     toggleControls(false);
   });
+  function compareSampling(ctx) {
+    const root = $('browser-history');
+    if (!root || ctx.controller.signal.aborted) return;
+    const rows = window.RoseMyIP.history.record(lastTime, { selected: ctx.selected, ip4, ip6, dns, rtc });
+    if (!rows.length) return;
+    const changed = rows.filter(row => row.state === 'changed').length;
+    const compared = changed + rows.filter(row => row.state === 'same').length;
+    $('history-title').textContent = '本次对比 · ' + (compared ? compared + ' 项可对比，' + changed + ' 项地址变化' : '暂无可比较的地址') +
+      (compared && rows.length > compared ? '，' + (rows.length - compared) + ' 项未比较' : '');
+    $('history-rows').replaceChildren(...rows.map(row => {
+      const item = element('div');
+      item.dataset.state = row.state;
+      item.append(element('strong', row.name), element('span', row.previous ? '对比 ' + row.previous : '—'), element('span', row.detail));
+      return item;
+    }));
+    root.hidden = !compared && rows.every(row => ['first','unknown'].includes(row.state));
+    root.open = changed > 0;
+  }
   async function start(scope) {
     if (active || window.RoseConnectivity?.isRunning()) return;
-    const single = scope === 'dns' || scope === 'rtc';
-    const selected = single ? { ip: false, dns: scope === 'dns', rtc: scope === 'rtc', connect: false } : { ip: $('select-ip').checked, dns: $('select-dns').checked, rtc: $('select-rtc').checked, connect: $('select-connect').checked };
+    const single = probes.includes(scope);
+    const selected = single ? { ip: scope === 'ip', dns: scope === 'dns', rtc: scope === 'rtc', connect: false } : { ip: $('select-ip').checked, dns: $('select-dns').checked, rtc: $('select-rtc').checked, connect: $('select-connect').checked };
     if (!selected.ip && !selected.dns && !selected.rtc && !selected.connect) { $('overall').textContent = '请至少选择一个检测项目'; return; }
+    if ($('browser-history')) $('browser-history').hidden = true;
     clearTimeout(copyFeedbackTimer); $('copy-label').textContent = '复制报告';
     if (single) {
+      if (selected.ip) { ip4 = blank(); ip6 = blank(); }
       if (selected.dns) dns = freshDns();
       if (selected.rtc) rtc = freshRtc();
     } else {
@@ -386,22 +587,27 @@
     ctx.finished = new Promise(resolve => { ctx.finish = resolve; });
     tellHost('started', ctx.epoch);
     active = ctx; lastTime = new Date().toLocaleString('zh-CN', { hour12: false });
-    lastScope = single ? scope === 'dns' ? 'DNS 解析来源' : 'WebRTC 出口对照' : '所选检测项目';
-    currentRows.forEach(row => { row.sampledAt = lastTime; });
+    lastScope = single ? names[scope] : '所选检测项目';
+    sampleId++;
+    outcome = 'running';
+    currentRows.forEach(row => { row.sampledAt = lastTime; row.sampleId = sampleId; });
     $('run-time').textContent = '本次开始于 ' + lastTime;
-    $('overall').textContent = single ? '正在单独检测 ' + (scope === 'dns' ? 'DNS 解析来源' : 'WebRTC 出口对照') + '…' : '正在采样，接口失败会单独标出';
+    $('overall').textContent = selected.dns && ctx.total === 1 ? dnsRunDescription()
+      : single ? '正在单独检测 ' + names[scope] + '…' : '正在采样，接口失败会单独标出';
     $('browser-progress').dataset.state = 'running';
     $('elapsed').textContent = '已用时 0.0 秒';
     $('progress').classList.add('running'); toggleControls(true); progress(ctx); render();
     const ticker = setInterval(() => { $('elapsed').textContent = '已用时 ' + ((performance.now() - ctx.start) / 1000).toFixed(1) + ' 秒'; }, 200);
-    // IPLeak samples serially up to 300 times. Do not truncate that sequence
-    // with a core deadline; the user can stop and retain the partial results.
-    let deadline = selected.dns ? undefined : setTimeout(() => { ctx.timedOut = true; ctx.controller.abort(); }, 55000);
+    // Each DNS runner owns its deadline. Only an explicit continuous run
+    // needs a longer outer limit than the rest of the browser probes.
+    const coreLimit = selected.dns && dns.mode === 'continuous' ? dnsModes.continuous.timeoutMs + 1000 : 55000;
+    let deadline = setTimeout(() => { ctx.timedOut = true; ctx.controller.abort(); }, coreLimit);
     const jobs = [];
     if (selected.ip) { jobs.push(() => probeIp(4, ctx)); jobs.push(() => probeIp(6, ctx)); }
     if (selected.dns) jobs.push(() => probeDns(ctx));
     if (selected.rtc) rtc.forEach(row => jobs.push(() => probeRtc(row, ctx)));
     let websiteIncomplete = selected.connect ? 1 : 0;
+    combinedReport = '';
     if (selected.connect) window.RoseConnectivity.clear();
     try {
       const runJob = job => Promise.resolve().then(job).finally(() => { ctx.done++; progress(ctx); });
@@ -419,12 +625,15 @@
       }
       const incomplete = currentRows.filter(row => ['failed', 'unavailable', 'cancelled'].includes(row.status)).length + (websiteIncomplete ? 1 : 0);
       const crashed = outcomes.some(result => result.status === 'rejected');
-      $('overall').textContent = ctx.timedOut ? '检测超时，保留已取得的结果' : ctx.controller.signal.aborted ? '已停止 · 采样可能不完整' : crashed ? '部分任务异常，请查看结果' : incomplete ? '检测结束 · ' + incomplete + ' 项待确认' : '检测结束 · 已取得本次采样';
+      if (!crashed) compareSampling(ctx);
+      outcome = ctx.timedOut ? 'timeout' : ctx.controller.signal.aborted ? 'stopped' : ctx.dnsTimedOut ? 'timeout' : crashed ? 'error' : 'complete';
+      $('overall').textContent = ctx.timedOut ? '检测超时，保留已取得的结果' : ctx.controller.signal.aborted ? '已停止 · 采样可能不完整' : ctx.dnsTimedOut ? 'DNS 采样超时 · ' + (dns.rows.length ? '已保留部分结果' : '未取得解析器记录') : crashed ? '部分任务异常，请查看结果' : incomplete ? '检测结束 · ' + incomplete + ' 项待确认' : '检测结束 · 已取得本次采样';
     } finally {
       clearInterval(ticker); clearTimeout(deadline);
       currentRows.forEach(row => { if (row.status === 'running') { row.status = 'unavailable'; row.note = '任务未正常结束，请重新检测'; } });
       $('elapsed').textContent = '本次用时 ' + ((performance.now() - ctx.start) / 1000).toFixed(1) + ' 秒';
       active = null; $('browser-progress').dataset.state = 'complete'; $('progress').classList.remove('running'); $('start-label').textContent = '重新检测浏览器网络'; toggleControls(false); render();
+      if (selected.connect) combinedReport = window.RoseConnectivity.report();
       const websiteStatus = !selected.connect ? 'skipped' : ctx.controller.signal.aborted ? 'cancelled' : websiteIncomplete ? 'unavailable' : 'ready';
       tellHost('completed', ctx.epoch, [selected.ip ? ip4.status : 'skipped', selected.ip ? ip6.status : 'skipped', selected.dns ? dns.status : 'skipped', ...rtc.map(row => selected.rtc ? row.status : 'skipped'), websiteStatus]);
       ctx.finish();
@@ -446,31 +655,46 @@
     const environment = window.chrome && window.chrome.webview ? '桌面版 WebView2' : '当前浏览器（本地开发页面）';
     const lines = ['Rose in my wake · 网络检测报告', '开始时间：' + lastTime, '本次范围：' + lastScope + (lastScope === '所选检测项目' ? '' : '；其他项目保留各自的已有结果，请参考各项采样时间。'), '环境：' + environment + '；不代表所有外部浏览器。', $('overall').textContent, ''];
     [['IPv4', ip4], ['IPv6', ip6]].forEach(([name, data]) => lines.push(name + '：' + (data.address || labels[data.status]) + '；' + data.note, '采样时间：' + (data.sampledAt || '未采样'), '地区：' + data.geo, '来源：ipify' + (qualityReports.has(data.address) ? ' / IPPure' : '')));
-    lines.push('', 'DNS：' + labels[dns.status] + '；' + dns.note, '采样时间：' + (dns.sampledAt || '未采样'), '来源：https://ipleak.net/ · 浏览器以同一会话顺序采样，最多 300 次；归属来自 IPLeak 公开 JSON 接口。');
-    dns.sources.forEach(source => lines.push(source.sourceName + '：' + labels[source.status] + ' | ' + (source.completedQueries || 0) + ' / ' + (source.totalQueries || 300) + ' 次请求 | ' + (source.failedQueries || 0) + ' 次失败' + (typeof source.serverCount === 'number' ? ' | 服务器数 ' + source.serverCount : '') + ' | ' + source.note));
-    dns.rows.forEach(row => {
-      lines.push([row.address, Number.isSafeInteger(row.hits) ? row.hits + ' 次命中' : '', row.hostname, row.isp, [row.country, row.region, row.city].filter(Boolean).join(' / '), row.metadataStatus === 'ready' ? '' : '归属未取得', '采样来源 ' + row.sources.join('、')].filter(value => value !== undefined && value !== null && value !== '').join(' | '));
-      if (row.details) lines.push('IPLeak 原始归属：' + JSON.stringify(row.details));
-    });
+    lines.push('', 'DNS：' + labels[dns.status] + '；' + dns.note, '采样时间：' + (dns.sampledAt || '未采样'));
+    if (dns.cross) {
+      lines.push('多来源快查 · 每路只取代表地址，重复的备用来源只计一次。');
+      dns.sources.forEach(source => lines.push([source.sourceName, labels[source.status], source.address, source.attemptedSources?.join(' → ')].filter(Boolean).join(' | ')));
+      dns.rows.forEach(row => lines.push(row.address + ' | 采样来源 ' + row.sources.join('、')));
+    } else {
+      lines.push('来源：https://ipleak.net/ · ' + dnsModes[dns.mode].label + '，最多 ' + dnsModes[dns.mode].queries + ' 次。归属来自 IPLeak 公开 JSON 接口。');
+      if (dns.mode === 'quick') lines.push('短时采样可能遗漏偶尔出现的解析器。');
+      dns.sources.forEach(source => lines.push(source.sourceName + '：' + labels[source.status] + ' | ' + (source.completedQueries || 0) + ' / ' + source.totalQueries + ' 次请求 | ' + (source.failedQueries || 0) + ' 次失败' + (typeof source.serverCount === 'number' ? ' | 服务器数 ' + source.serverCount : '') + ' | ' + source.note));
+      dns.rows.forEach(row => {
+        lines.push([row.address, Number.isSafeInteger(row.hits) ? row.hits + ' 次命中' : '', row.hostname, row.isp, [row.country, row.region, row.city].filter(Boolean).join(' / '), row.metadataStatus === 'ready' ? '' : '归属未取得', '采样来源 ' + row.sources.join('、')].filter(value => value !== undefined && value !== null && value !== '').join(' | '));
+        if (row.details) lines.push('IPLeak 原始归属：' + JSON.stringify(row.details));
+      });
+    }
     lines.push('', 'WebRTC：IPCheck.ing / MyIP，4 个 STUN 来源并行、每源最长 5 秒、首个映射候选；候选类型不等于完整 NAT 类型。');
     rtc.forEach(row => { lines.push(row.name + ' / ' + row.host + '：' + labels[row.status] + '；' + row.note + (row.candidateType ? '；候选类型 ' + row.candidateType : '') + '；采样时间：' + (row.sampledAt || '未采样')); row.addresses.forEach(ip => lines.push(ip + ' — ' + R.compare(ip, [ip4.address, ip6.address]).text)); });
-    lines.push('', window.RoseConnectivity.report());
+    if (combinedReport) lines.push('', combinedReport);
     lines.push('', '超时或未取得地址不等于无泄漏。DNS 解析器与网站出口 IP 不同属于常见情况。');
     return lines.join('\n');
   }
+  $('dns-mode')?.addEventListener('change', () => {
+    if (!dns.sampledAt && !active) dns = freshDns();
+    renderDns();
+  });
+  for (const key of [...probes, 'connect']) $('select-' + key).addEventListener('change', presentSample);
   $('start').addEventListener('click', () => start());
-  for (const scope of ['dns', 'rtc']) $(scope + '-run')?.addEventListener('click', () => {
+  for (const scope of probes) $(scope + '-run')?.addEventListener('click', () => {
     if (active?.scope === scope) { $('overall').textContent = '正在停止…'; active.controller.abort(); }
     else if (!active) start(scope);
   });
-  $('geo-retry').addEventListener('click', () => document.getElementById('ip-quality')?.scrollIntoView({behavior:'smooth',block:'start'}));
-  $('stop').addEventListener('click', () => { if (active) $('overall').textContent = '正在停止…'; window.RoseConnectivity.stop(); if (active) active.controller.abort(); });
+  $('stop').addEventListener('click', () => window.RoseBrowserSampling.stop());
   $('clear').addEventListener('click', () => {
-    if (active || window.RoseConnectivity?.isRunning()) return; window.RoseConnectivity.clear();reset(); lastTime = ''; lastScope = ''; render(); toggleControls(false);
+    if (active || window.RoseConnectivity?.isRunning()) return; reset(); lastTime = ''; lastScope = ''; combinedReport = ''; outcome = 'idle'; render(); toggleControls(false);
+    window.RoseMyIP.history.clear();
+    $('browser-history').hidden = true;
+    $('history-rows').replaceChildren();
     $('browser-progress').dataset.state = 'idle';
-    $('overall').textContent = '点击“检测浏览器网络”开始采样'; $('start-label').textContent = '检测浏览器网络';
+    $('overall').textContent = '请选择要检测的项目'; $('start-label').textContent = '检测浏览器网络';
     $('progress-fill').style.width = '0%'; $('progress').setAttribute('aria-valuenow', '0');
-    $('progress-text').textContent = '0 / 0'; $('elapsed').textContent = '等待开始'; $('run-time').textContent = '结果不会自动保存';
+    $('progress').removeAttribute('aria-valuetext'); $('progress-text').textContent = '0 / 0'; $('elapsed').textContent = '等待开始'; $('run-time').textContent = '结果不会自动保存';
   });
   $('copy').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(report()); $('copy-label').textContent = '已复制'; }
@@ -495,5 +719,5 @@
     if (message.kind === 'stop') { window.RoseConnectivity.stop(); if (active) active.controller.abort(); hostEpoch = message.epoch; }
     if (message.kind === 'start') { hostEpoch = message.epoch; start(); }
   });
-  reset(); render(); // No request is made until the user clicks Start.
+  reset(); render(); toggleControls(false); // No request is made until the user clicks Start.
 })();

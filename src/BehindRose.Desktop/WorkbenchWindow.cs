@@ -49,6 +49,7 @@ internal sealed partial class WorkbenchWindow : Window
             await server.StartAsync();
             var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BehindRose", "NetworkAssistant-v2", smoke ? "WorkbenchWebView-Smoke" : "WorkbenchWebView");
             var proxyPort = demo || smoke ? null : BehindRose.Windows.DetectionProxy.ReadPort();
+            local.WebViewProxyPort = proxyPort ?? 0;
             var options = new CoreWebView2EnvironmentOptions();
             if (proxyPort is int port) options.AdditionalBrowserArguments = BehindRose.Windows.DetectionProxy.Arguments(port);
             profile += proxyPort is int selected ? "-Proxy-" + selected : "-System";
@@ -60,7 +61,7 @@ internal sealed partial class WorkbenchWindow : Window
             core.Settings.AreDevToolsEnabled = DevelopmentMode.Enabled; core.Settings.IsStatusBarEnabled = false;
             core.Settings.AreDefaultContextMenusEnabled = DevelopmentMode.Enabled;
             core.PermissionRequested += (_, e) => { e.State = CoreWebView2PermissionState.Deny; e.Handled = true; };
-            core.DownloadStarting += (_, e) => e.Cancel = !ClaudeHandbookResources.IsLocalResource(e.DownloadOperation.Uri, server.Url, true);
+            core.DownloadStarting += (_, e) => e.Cancel = true;
             if (smoke)
             {
                 core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
@@ -83,7 +84,6 @@ internal sealed partial class WorkbenchWindow : Window
             core.NavigationStarting += (_, e) =>
             {
                 if (IsLocal(e.Uri) && new Uri(e.Uri).AbsolutePath is "/" or "/index.html") return;
-                if (ClaudeHandbookResources.IsLocalResource(e.Uri, server.Url, true)) return;
                 e.Cancel = true; if (e.IsUserInitiated) OpenLink(e.Uri);
             };
             core.FrameNavigationStarting += (_, e) => e.Cancel = !IsLocal(e.Uri) || new Uri(e.Uri).AbsolutePath != "/network";
@@ -110,8 +110,7 @@ internal sealed partial class WorkbenchWindow : Window
     private void OpenLink(string address)
     {
         if (!Uri.TryCreate(address, UriKind.Absolute, out var uri)) return;
-        bool handbook = ClaudeHandbookResources.IsLocalResource(address, server.Url, false);
-        if (!handbook && (uri.Scheme != "https" || !uri.IsDefaultPort || uri.UserInfo.Length != 0)) return;
+        if (uri.Scheme != "https" || !uri.IsDefaultPort || uri.UserInfo.Length != 0) return;
         try { Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); } catch { }
     }
     private Task StopSamplingAsync() => browser.CoreWebView2 == null ? Task.CompletedTask : browser.CoreWebView2.ExecuteScriptAsync(

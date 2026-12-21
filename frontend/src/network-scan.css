@@ -17,8 +17,8 @@ body.network-console.reactbits-ui.scan-ui .section-heading h2{font:500 20px/1.3 
 body.network-console.reactbits-ui.scan-ui .section-heading>span:last-child{font-size:12px}
 body.network-console.reactbits-ui.scan-ui .ip-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;margin-bottom:24px;border-bottom:1px solid var(--ink)}
 body.network-console.reactbits-ui.scan-ui .card.rb-surface-host{border:0;background:transparent;border-radius:0;padding:0;overflow:visible;min-height:0;height:auto}
-body.network-console.reactbits-ui.scan-ui .ip-card{padding:0 24px 24px 0!important}
-body.network-console.reactbits-ui.scan-ui .ip-card+.ip-card{border-left:1px solid var(--stone);padding:0 0 24px 24px!important}
+body.network-console.reactbits-ui.scan-ui .ip-card{padding:0 24px 24px 0}
+body.network-console.reactbits-ui.scan-ui .ip-card+.ip-card{border-left:1px solid var(--stone);padding:0 0 24px 24px}
 body.network-console.reactbits-ui.scan-ui .ip-card .rb-native-content{height:auto;display:block}
 body.network-console.reactbits-ui.scan-ui .card-head{min-height:0;margin:0 0 16px;gap:16px;align-items:center;flex-wrap:wrap}
 body.network-console.reactbits-ui.scan-ui .ip-card .card-head{margin:0}
@@ -136,8 +136,8 @@ body.network-console.reactbits-ui.scan-ui #geo-retry{margin-left:auto;font-size:
  body.network-console.reactbits-ui.scan-ui #copy{padding:10px;font-size:14px;min-height:40px}
  body.network-console.reactbits-ui.scan-ui #clear,body.network-console.reactbits-ui.scan-ui #stop{font-size:12px;padding:6px}
  body.network-console.reactbits-ui.scan-ui .ip-grid{grid-template-columns:1fr;margin-bottom:24px}
- body.network-console.reactbits-ui.scan-ui .ip-card{padding:0 0 20px!important}
- body.network-console.reactbits-ui.scan-ui .ip-card+.ip-card{border-left:0;border-top:1px solid var(--stone);padding:20px 0!important}
+ body.network-console.reactbits-ui.scan-ui .ip-card{padding:0 0 20px}
+ body.network-console.reactbits-ui.scan-ui .ip-card+.ip-card{border-left:0;border-top:1px solid var(--stone);padding:20px 0}
  body.network-console.reactbits-ui.scan-ui .ip-address.ipv6{font-size:19px}
  body.network-console.reactbits-ui.scan-ui .section-heading>span:last-child{display:none}
  body.network-console.reactbits-ui.scan-ui .section-card-head .section-name{width:100%;gap:8px}

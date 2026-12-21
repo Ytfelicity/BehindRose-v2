@@ -1,17 +1,18 @@
 {
-  "capturedAt": "2026-10-22T10:42:05.760Z",
+  "capturedAt": "2026-12-14T09:55:22.172Z",
   "channel": "checked-out application source",
-  "sourceCommit": "e595a85117e075314efeb1e78420e3847795a61c",
-  "version": "2.0.0-preview.6",
+  "sourceCommit": "c2da5ec2ce7d6030c4671654fc4ae2601259c0a6",
+  "version": "2.0.0-preview.7",
   "interface": "Unmodified current application assets rendered by Chromium",
   "configuration": "Real DevHost --demo; in-memory example configuration and backup",
   "network": "Not started; non-local HTTP requests blocked",
   "viewport": {
-    "width": 1440,
-    "height": 1280
+    "width": 1360,
+    "height": 900
   },
   "screenshots": [
     "network.png",
+    "claude.png",
     "configuration.png",
     "configuration-preview.png",
     "restore.png"
@@ -25,11 +26,12 @@
   },
   "sourceHashNormalization": "UTF-8 text with LF line endings",
   "sourceSha256": {
-    "workbench/index.html": "ef6dfaf9dd31cd641c77bb8678054c5c40014e5d38546af544bd6344e2bc2478",
-    "workbench/beui.js": "2c07c7832eb96996c3d94a614579ff2967a22f0c48aa7f1b39dfdd951a0e8791",
-    "workbench/workbench.js": "6b3ce1189ebf7ff7d2ef5a18921195a1d91f546b76d885eb768c2c8e43d81c31",
-    "diagnostics/index.html": "1aa678034265f882abeae50089e68d1ecdb7dab269472289cb9208b17bd43de1",
-    "diagnostics/network-ui.js": "747dbd508f3bb1e7f5f0c6115a201ff0282efae6f4c8d7060acb7626333745de",
-    "diagnostics/diagnostics.js": "0a19f84c034f41bbc2837063fc6a87eceab2bcbe4bc41fee910017785d6bc8c9"
+    "workbench/index.html": "8d86508d66fbbfd39d5f04d59bcf3d82b59d2eff005be29dbcf97628050a762a",
+    "workbench/beui.js": "16dfb622977b39e93ee6b09ba84f5c3837d70e1c3c1094bd4b1167779905332d",
+    "workbench/workbench.js": "0c363eb23785e30933b72b71b149bf53e7d42bd5effaf571e77d867c59ae5f83",
+    "diagnostics/beui.css": "694f5e641bfd07c2a2d35d404fe1360ee54b6aa1ad43cfa8108735d843eef7c4",
+    "diagnostics/index.html": "e40cc465dbc235e4b79122aff301ac56dcf4e85ca9a0088dc9258b7da14fcc5f",
+    "diagnostics/network-ui.js": "f06c834fc4c3838f73b7f1e073d1283c5fafa945c769e964121f1d3925c410e2",
+    "diagnostics/diagnostics.js": "f63f79446d7aa9996bcdeea25c6da45a371354e25691b018eae413c338137a1b"
   }
 }

@@ -42,9 +42,22 @@ function createRun(signal) {
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
       cache: 'no-store',
+      ...(init.mode === 'no-cors' ? {} : { redirect: 'error' }),
     });
     signal.throwIfAborted();
-    return response;
+    // The provider functions only need ok/json/text. Bound decoded bytes
+    // before any provider parser sees a response, including compressed bodies.
+    if (!response.body) return response;
+    if (!response.ok) { void response.body.cancel().catch(() => {}); return response; }
+    let size = 0;
+    const limited = response.body.pipeThrough(new TransformStream({
+      transform(chunk, controller) {
+        size += chunk.byteLength;
+        if (size > 256 * 1024) throw new Error('DNS response too large');
+        controller.enqueue(chunk);
+      },
+    }));
+    return new Response(limited);
   };
 
   // Original common/fetch-with-timeout.js function, including its 5s default.

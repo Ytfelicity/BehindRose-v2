@@ -72,6 +72,15 @@ export class LocalBridge {
 }
 
 const commands = new Set(['health', 'status', 'plan', 'backups', 'restore-plan', 'execute', 'open-clash', 'quality-status', 'quality-proxies', 'quality-start', 'quality-stop', 'proxy-network-status', 'proxy-network-start', 'proxy-network-stop', 'clash-full-backups', 'clash-full-backup', 'clash-full-restore-plan', 'clash-full-restore']);
+const claudeCommands = new Map([
+  ['claude-proxy-configure', ['command']],
+  ['claude-process-check', ['command']],
+  ['claude-proxy-plan', ['command', 'proxyPort']], ['claude-proxy-apply', ['command', 'planId']],
+  ['claude-backups', ['command']], ['claude-restore-plan', ['command', 'backupId']], ['claude-restore', ['command', 'planId']],
+  ['claude-ip-start', ['command', 'proxyPort']], ['claude-ip-port', ['command']],
+  ['claude-health-inspect', ['command']], ['claude-health-start', ['command', 'mode']],
+  ['claude-health-status', ['command', 'runId']], ['claude-health-stop', ['command', 'runId']],
+]);
 export function createLocalApi(bridge, port) {
   const token = randomBytes(32).toString('hex');
   const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
@@ -89,8 +98,17 @@ export function createLocalApi(bridge, port) {
     try {
       let body = ''; for await (const chunk of req) { body += chunk; if (Buffer.byteLength(body) > 4096) return send(413, { error: '请求过大。' }); }
       let request; try { request = JSON.parse(body); } catch { return send(400, { error: '请求格式不正确。' }); }
-      if (!request || Array.isArray(request) || !commands.has(request.command))
+      if (!request || Array.isArray(request) || (!commands.has(request.command) && !claudeCommands.has(request.command)))
         return send(400, { error: '不支持的操作。' });
+      const checkFields = claudeCommands.get(request.command);
+      if (checkFields) {
+        if (Object.keys(request).length !== checkFields.length || !checkFields.every(key => Object.hasOwn(request, key))
+          || (checkFields.includes('proxyPort') && (!Number.isInteger(request.proxyPort) || request.proxyPort < 1 || request.proxyPort > 65535))
+          || (checkFields.includes('mode') && !['clash', 'default'].includes(request.mode))
+          || ['runId', 'planId', 'backupId'].some(key => checkFields.includes(key) && (typeof request[key] !== 'string' || !/^[a-f0-9]{32}$/.test(request[key]))))
+          return send(400, { error: 'Claude 操作参数无效。' });
+        return send(200, { data: await bridge.call(request) });
+      }
       const network = request.command.startsWith('proxy-network-');
       const quality = request.command.startsWith('quality-');
       const fullBackupFields = { 'clash-full-backups': ['command'], 'clash-full-backup': ['command'], 'clash-full-restore-plan': ['command', 'backupId'], 'clash-full-restore': ['command', 'planId'] };

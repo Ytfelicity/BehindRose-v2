@@ -13,6 +13,9 @@ public interface IClaudeBackupProtector
     byte[] Unprotect(byte[] ciphertext);
 }
 
+public sealed record ClaudeOneClickResult(string State, string Message, int? ProxyPort = null,
+    bool BackedUp = false, bool BypassApi = false, bool CustomRoute = false);
+
 public sealed class ClaudeConfigurationPlan
 {
     public ClaudeConfigurationPreview Preview { get; }
@@ -84,6 +87,16 @@ public sealed class ClaudeConfigurationService
         }
     }
 
+    public ClaudeProxySummary? InspectProxy()
+    {
+        try
+        {
+            var root = ClaudeConfigurationPlanner.Parse(ReadSettings());
+            return ClaudeProxySummary.Read(key => ClaudeConfigurationPlanner.ReadEnvironment(root, key));
+        }
+        catch (Exception error) when (IsConfigurationError(error)) { return null; }
+    }
+
     public ClaudeConfigurationStatus Inspect()
     {
         var warnings = new List<string>();
@@ -131,10 +144,48 @@ public sealed class ClaudeConfigurationService
         return Plan(mode, proxyPort, "apply", before, draft.After, draft.Changes, draft.Warnings);
     }
 
-    public ClaudeConfigurationResult Apply(ClaudeConfigurationPlan plan)
+    public ClaudeConfigurationPlan PreviewProxyOnly(int proxyPort)
+    {
+        byte[]? before = ReadSettingsSafe();
+        var draft = ClaudeConfigurationPlanner.BuildProxyOnly(before, proxyPort, ExternalConflicts());
+        return Plan("preserve", proxyPort, "apply", before, draft.After, draft.Changes, draft.Warnings);
+    }
+
+    // The caller supplies a native discovery function. A renderer cannot pick
+    // an address, port, provider, path or an existing plan for this operation.
+    public ClaudeOneClickResult ConfigureProxy(Func<ClaudeProxyTarget> discover)
+    {
+        lock (gate)
+        {
+            var target = discover();
+            if (target.State != "recognized" || target.Port is < 1 or > 65535 || target.ProcessId <= 0 || target.StartTicks <= 0)
+                return new("blocked", target.State switch
+                {
+                    "missing" => "请先启动 Clash Verge Rev，确认已开启 HTTP 或混合端口，再重试。",
+                    "other" or "ambiguous" => "代理端口被其他进程占用或有多个监听进程。请在 Clash 中核对混合端口后重试。",
+                    "restricted" => $"检测到端口 {target.Port} 上的 Mihomo，但 Windows 无法核实进程启动时间。未更改配置，请稍后重试。",
+                    _ => "暂时无法读取本机代理监听信息。未更改配置，请稍后重试。"
+                });
+            bool StillCurrent() => target.Matches(discover());
+            var plan = PreviewProxyOnly(target.Port);
+            if (!StillCurrent()) return new("blocked", "代理端口或监听进程已变化，未写入配置。请重试。");
+            var result = Apply(plan, StillCurrent);
+            bool backedUp = result.BackupId != null;
+            if (!result.Success) return new(result.State, result.Message, target.Port, backedUp);
+            var settings = InspectProxy();
+            if (settings is not { LocalPair: true } || settings.Port != target.Port || !StillCurrent())
+                return new("unverified", "保存的代理与当前监听端口未能核对一致。请检查 Clash 状态，再重新配置。", target.Port, backedUp);
+            return new(result.State, result.State == "unchanged"
+                ? "代理已指向当前端口，无需写入或创建新备份。"
+                : "已备份并核对代理设置。请重新打开 Claude Code 会话。", target.Port, backedUp,
+                settings.BypassApi, settings.Override);
+        }
+    }
+
+    public ClaudeConfigurationResult Apply(ClaudeConfigurationPlan plan, Func<bool>? targetIsCurrent = null)
     {
         if (plan.Preview.Action != "apply") throw new InvalidDataException("这不是配置应用方案。");
-        return Execute(plan);
+        return Execute(plan, targetIsCurrent);
     }
 
     public IReadOnlyList<ClaudeConfigurationBackup> ListBackups()
@@ -184,7 +235,7 @@ public sealed class ClaudeConfigurationService
         return new(new(mode, proxyPort, action, fingerprint, !Equal(before, after), changes, warnings), before, after, binding, restoreId);
     }
 
-    private ClaudeConfigurationResult Execute(ClaudeConfigurationPlan plan)
+    private ClaudeConfigurationResult Execute(ClaudeConfigurationPlan plan, Func<bool>? targetIsCurrent = null)
     {
         lock (gate)
         {
@@ -219,6 +270,13 @@ public sealed class ClaudeConfigurationService
             if (!Equal(ReadSettingsSafe(), plan.Before)) throw Conflict();
             try
             {
+                // Validating existing encrypted backups can take time. Confirm the
+                // original listener again before committing a proxy-only change.
+                if (targetIsCurrent is not null && !targetIsCurrent())
+                {
+                    SaveBackup(backup with { State = "rolled-back" });
+                    return new(false, "rolled-back", "备份期间监听进程或端口已变化，未写入 Claude 配置。请重试。", backup.Id);
+                }
                 EnsureDirectory(settingsDirectory);
                 if (!Equal(ReadSettingsSafe(), plan.Before)) throw Conflict();
                 WriteSettings(plan.After);

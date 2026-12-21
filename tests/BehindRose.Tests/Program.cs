@@ -17,6 +17,22 @@ if (args.Contains("--clash-full-backup-local"))
     catch (Exception error) { Console.Error.WriteLine("Local full backup failed: " + error.GetType().Name); return 1; }
 }
 
+if (args.Contains("--claude-wmi-self"))
+{
+    try { ClaudeHealthTests.WmiSelf(); return 0; }
+    catch (Exception error) { Console.Error.WriteLine("WMI self-check failed: " + error.Message); return 1; }
+}
+
+if (args.Contains("--claude-ip-loopback"))
+{
+    try { ClaudeHealthTests.Loopback().GetAwaiter().GetResult(); return 0; }
+    catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+}
+if (args.Contains("--claude-health-offline"))
+{
+    try { ClaudeHealthTests.Run().GetAwaiter().GetResult(); return 0; }
+    catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+}
 if (args.Contains("--claude-timezone-offline"))
 {
     try { ClaudeTimeZoneTests.Run(); return 0; }

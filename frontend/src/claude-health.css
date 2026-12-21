@@ -1,0 +1,73 @@
+.ch-tabs,.ch-health { max-width:1320px; margin-inline:auto }
+body.dashboard4 #claude-ui .ch-health :is(h1,h2,tbody th) { color:var(--text) }
+body.dashboard4 #claude-ui .ch-health :is(select,input),body.dashboard4 #dns-mode { border:1px solid var(--border); border-radius:8px; padding:9px 11px; font:inherit; font-size:12px; min-height:37px }
+.ch-tabs,.ch-actions,.ch-title,.ch-links,.ch-terminal form,.ch-privacy { display:flex; gap:9px; align-items:center }
+.ch-tabs { gap:22px; margin-bottom:25px; border-bottom:1px solid var(--border) }
+.ch-tabs button,.ch-health :is(button,select,input) { font:inherit; color:var(--text); border:1px solid var(--border); background:var(--surface); padding:9px 13px; border-radius:8px; font-size:12px }
+.ch-tabs button,.ch-health button { display:inline-flex; align-items:center; justify-content:center; gap:7px; cursor:pointer; white-space:nowrap }
+.ch-tabs button { border:0; border-radius:0; padding:0 2px 13px; background:none; color:var(--muted); font-size:13px; border-bottom:2px solid transparent }
+.ch-tabs [aria-pressed=true] { border-color:var(--green); color:var(--text) }
+.ch-health :is(button,select):disabled { opacity:.55; cursor:not-allowed }
+.ch-health :is(button,select):enabled:hover { border-color:var(--muted) }
+.ch-health :is(h1,h2,p,ul,pre) { margin:0; letter-spacing:normal }
+.ch-health h1 { font-size:25px; font-weight:600 }
+.ch-health h2 { font-size:15px; font-weight:600 }
+.ch-health p,.ch-health li,.ch-privacy { font-size:12px; line-height:1.8; color:var(--muted); overflow-wrap:anywhere }
+.ch-heading,.ch-banner { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap }
+.ch-heading p,.ch-banner p { margin-top:5px }
+.ch-actions { flex-wrap:wrap }
+.ch-banner { padding:19px 22px; border:1px solid var(--border); border-radius:12px; margin-top:22px; background:linear-gradient(105deg,color-mix(in srgb,var(--green-bg) 65%,var(--card)),var(--card) 68%) }
+.ch-title>svg,.ch-links a,.ch-terminal summary:hover { color:var(--green) }
+.ch-title>span,.ch-title>button,.ch-terminal summary>span { margin-left:auto; font-size:11px; color:var(--muted) }
+.ch-title>button { padding:6px 10px; color:var(--text) }
+.ch-health button.ch-primary { background:var(--rose); color:var(--rose-ink); border-color:transparent; font-weight:600; padding-inline:17px }
+.ch-health select { cursor:pointer; min-height:38px }
+.ch-privacy { align-items:flex-start; margin:12px 2px 20px; font-size:11px }
+.ch-privacy svg { flex-shrink:0; margin-top:3px }
+.ch-message { padding:12px 15px; border-radius:8px; margin-bottom:14px; background:var(--surface); font-size:12px }
+.ch-grid { display:grid; grid-template-columns:minmax(0,1.85fr) minmax(300px,1fr); gap:16px }
+.ch-grid>div { min-width:0 }
+.ch-card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:20px; margin-bottom:16px }
+.ch-card>p,.ch-terminal p { margin-top:10px }
+.ch-health table { width:100%; border-collapse:collapse; text-align:left; margin-top:16px; table-layout:fixed }
+.ch-banner>div:first-child { flex:1 1 260px }
+.ch-banner p { color:color-mix(in srgb,var(--text) 75%,var(--muted)) }
+.ch-banner .ch-title h2 { font-size:17px }
+.ch-health th,.ch-health td { padding:12px 6px; font-weight:500; border-bottom:1px solid var(--line); text-align:left; overflow-wrap:anywhere }
+.ch-health th:first-child { width:41%; padding-left:0 }
+.ch-health thead th { color:var(--muted); font-size:11px; padding-block:8px }
+.ch-health small { display:block; font-size:11px; font-weight:400; color:var(--muted); margin-top:3px }
+.ch-reading { display:grid; grid-template-columns:auto 1fr; column-gap:6px; align-items:center; color:var(--muted); font-size:12px }
+.ch-reading small { grid-column:2 }
+.ch-reading[data-tone=ok] { color:var(--green) }
+.ch-reading[data-tone=warn],.ch-health .ch-warning,.ch-proxy p { color:var(--amber) }
+.ch-proxy,.ch-terminal { padding-block:13px; border-top:1px solid var(--line); font-size:12px }
+.ch-local>p+.ch-proxy { margin-top:14px }
+.ch-proxy>div { display:flex; justify-content:space-between; gap:8px; color:var(--muted) }
+.ch-proxy strong { color:var(--text); font-weight:500; text-align:right }
+.ch-proxy p { margin-top:5px }
+.ch-terminal { padding-bottom:0 }
+.ch-terminal>summary { display:flex; align-items:center; gap:8px }
+.ch-terminal>summary::after { content:'+'; color:var(--muted); font-size:16px }
+.ch-terminal[open]>summary::after { content:'−' }
+.ch-terminal summary { cursor:pointer }
+.ch-terminal :is(details,form,pre),.ch-terminal>button { margin-top:12px }
+.ch-terminal pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:180px; overflow:auto; background:var(--bg); padding:12px; font-size:11px }
+.ch-terminal input { flex:1; min-width:0; background:var(--bg) }
+.ch-health ul { margin-top:9px; padding-left:17px }
+.ch-health li+li { margin-top:5px }
+.ch-links { gap:16px; flex-wrap:wrap; font-size:12px; padding:0 2px 13px }
+@media(max-width:1080px) {
+  .ch-grid { grid-template-columns:1fr }
+}
+@media(max-width:620px) {
+  .ch-card,.ch-banner { padding:14px }
+  .ch-health .ch-actions { gap:7px }
+  .ch-health :is(button,select) { font-size:11px; padding-inline:10px }
+  .ch-health .ch-primary { padding-inline:12px }
+  .ch-health :is(td,th) { padding-inline:2px; font-size:11px }
+  .ch-health small { font-size:10px }
+  .ch-reading { font-size:11px; display:block }
+  .ch-reading svg { display:none }
+  .ch-health h1 { font-size:22px }
+}

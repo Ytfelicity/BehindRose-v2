@@ -8,39 +8,49 @@
 </head>
 <body class="network-console scan-ui dashboard4 reactbits-ui">
 <div class="shell">
-<header class="network-page-heading"><h1>网络检测</h1><p>检查浏览器出口与网站响应，按需查询 IP 质量。各区独立启动，结果保留在本次会话。</p></header>
+<header class="network-page-heading"><h1>网络检测</h1></header>
 <main>
-  <nav class="network-section-links" aria-label="网络工具"><a href="#ip-quality">IP 质量</a><a href="#browser-network">浏览器网络</a><a href="#connectivity">网站连通性</a></nav>
+  <nav class="network-section-links" aria-label="网络工具"><a href="#browser-network">浏览器网络</a><a href="#ip-quality">IP 质量</a><a href="#connectivity">网站连通性</a></nav>
   <div class="network-local-sections">
-  <div id="quality-root" class="dashboard-quality"></div>
-  <section id="browser-network" class="network-browser-section" aria-labelledby="browser-network-title">
-<header class="dashboard-network-header"><div class="dashboard-network-title"><h2 id="browser-network-title">浏览器网络</h2><p><span class="dashboard-status-dot" aria-hidden="true"></span>当前浏览器<span class="dashboard-header-separator" aria-hidden="true">·</span><span id="run-time">尚未开始采样</span></p><p>查看公网 IP、DNS 与 WebRTC 出口。DNS 连续采样会逐步显示结果，可随时停止。</p></div><div id="network-actions" class="hero-actions"></div></header>
+  <div id="quality-root" data-detector="ip-quality" hidden class="dashboard-quality"></div>
+  <section id="browser-network" data-detector="browser-network" class="network-browser-section" aria-labelledby="browser-network-title">
+<header class="dashboard-network-header">
+  <div class="dashboard-network-title">
+    <div class="scan-kicker"><span class="dashboard-status-dot" aria-hidden="true"></span><span id="scan-context">当前浏览器</span><span aria-hidden="true">/</span><span id="scope-label">已选 3 项</span></div>
+    <h2 id="browser-network-title">检查浏览器出口</h2>
+    <p id="scan-description">查看公网 IP、DNS 解析来源和 WebRTC 出口，找出需要核对的差异。</p>
+    <div id="network-actions" class="hero-actions"></div>
+    <p class="privacy-note"><svg class="icon" aria-hidden="true"><use href="/icons.svg#info"/></svg><span>点击检测才会连接第三方服务。<a href="#sources">查看数据来源</a></span></p>
+  </div>
+  <nav id="network-map" aria-label="跳转到检测详情"></nav>
+</header>
+<p class="task-conflict" id="website-running" role="status" hidden>网站检测正在进行，结束后可采样。<a href="#connectivity">查看进度 →</a></p>
 <div id="browser-progress" class="controls-panel" data-state="idle">
   <section class="run-controls" aria-label="检测选项"><span class="controls-label">检测项目</span><label><input id="select-ip" type="checkbox" checked>公网 IP</label><label><input id="select-dns" type="checkbox" checked>DNS</label><label><input id="select-rtc" type="checkbox" checked>WebRTC</label><label hidden><input id="select-connect" type="checkbox">网站连通性</label></section>
-  <div class="progress-heading"><span id="overall" role="status" aria-live="polite">点击“检测浏览器网络”开始采样</span><span class="run-meta"><svg class="icon" aria-hidden="true"><use href="/icons.svg#clock"/></svg><span id="elapsed">等待开始</span><span id="progress-text" class="mono">0 / 0</span></span></div>
-  <div id="progress" class="progress-track" role="progressbar" aria-label="已结束的检测任务" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="progress-fill"></div></div>
+  <div class="progress-heading"><span id="overall" role="status" aria-live="polite">请选择要检测的项目</span><span class="run-meta"><span id="run-time"></span><svg class="icon" aria-hidden="true"><use href="/icons.svg#clock"/></svg><span id="elapsed">等待开始</span><span id="progress-text" class="mono">0 / 0</span></span></div>
+  <div id="progress" class="progress-track" role="progressbar" aria-label="检测进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="progress-fill"></div></div>
 </div>
-<p class="privacy-note"><svg class="icon" aria-hidden="true"><use href="/icons.svg#info"/></svg><span>点击检测会连接所选服务和网站；IP 质量体检会向数据源查询检测出口。<a href="#sources">查看检测说明</a></span></p>
 <section id="observation" class="observation" hidden aria-live="polite"><span id="observation-icon"></span><div><strong id="observation-title"></strong><p id="observation-note"></p></div><a id="observation-link" href="#rtc-title">查看连接<svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron"/></svg></a></section>
+  <div class="scan-section-title"><h3 id="sample-title">单项检测</h3><span id="sample-hint">也可以单独运行一项</span></div>
   <div class="dashboard-metrics ip-grid" aria-label="本次网络采样概览">
     <section class="card ip-card dashboard-metric" aria-labelledby="ipv4-title">
       <div class="card-head"><div class="section-name"><svg class="icon" aria-hidden="true"><use href="/icons.svg#globe"/></svg><h3 id="ipv4-title">IPv4</h3></div><span id="ip4-status" class="badge neutral">未检测</span></div>
       <div class="address-line"><p id="ip4-address" class="ip-address mono">—</p><button id="ip4-copy" class="icon-button" aria-label="复制 IPv4 地址" data-copy="ip4" disabled><svg class="icon" aria-hidden="true"><use href="/icons.svg#copy"/></svg></button></div>
-      <dl class="ip-facts"><div><dt>地区</dt><dd id="ip4-place" class="ip-place"></dd></div><div><dt>网络 / ASN</dt><dd id="ip4-network" class="network-name"></dd></div></dl>
+      <dl class="ip-facts"><div><dt>地区估计</dt><dd id="ip4-place" class="ip-place"></dd></div><div><dt>网络 / ASN</dt><dd id="ip4-network" class="network-name"></dd></div></dl>
       <p id="ip4-note" class="result-note">等待检测</p><p id="ip4-geo" class="geo-detail">完成 IP 质量体检后补充城市与网络归属</p>
       <footer><span id="ip4-time" class="timestamp">未采样</span></footer>
     </section>
     <section class="card ip-card dashboard-metric" aria-labelledby="ipv6-title">
       <div class="card-head"><div class="section-name"><svg class="icon" aria-hidden="true"><use href="/icons.svg#globe"/></svg><h3 id="ipv6-title">IPv6</h3></div><span id="ip6-status" class="badge neutral">未检测</span></div>
       <div class="address-line"><p id="ip6-address" class="ip-address mono ipv6">—</p><button id="ip6-copy" class="icon-button" aria-label="复制 IPv6 地址" data-copy="ip6" disabled><svg class="icon" aria-hidden="true"><use href="/icons.svg#copy"/></svg></button></div>
-      <dl class="ip-facts"><div><dt>地区</dt><dd id="ip6-place" class="ip-place"></dd></div><div><dt>网络 / ASN</dt><dd id="ip6-network" class="network-name"></dd></div></dl>
+      <dl class="ip-facts"><div><dt>地区估计</dt><dd id="ip6-place" class="ip-place"></dd></div><div><dt>网络 / ASN</dt><dd id="ip6-network" class="network-name"></dd></div></dl>
       <p id="ip6-note" class="result-note">等待检测</p><p id="ip6-geo" class="geo-detail">完成 IP 质量体检后补充城市与网络归属</p>
       <footer><span id="ip6-time" class="timestamp">未采样</span></footer>
     </section>
     <section class="card resolver-summary dashboard-metric" aria-labelledby="dns-summary-title">
       <div class="card-head"><div class="section-name"><h3 id="dns-summary-title">DNS 解析器</h3></div><svg class="icon dashboard-metric-icon" aria-hidden="true"><use href="/icons.svg#network"/></svg></div>
       <p id="dns-overview-count" class="resolver-count mono">—<span>个解析器</span></p>
-      <p class="dashboard-metric-description">连续 DNS 采样 · 实时更新</p>
+      <p class="dashboard-metric-description" id="dns-method-description">快速采样 · 最长 6 秒</p>
       <footer><span id="dns-overview-state" class="timestamp">等待检测</span><a href="#dns-title">查看解析来源<svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron"/></svg></a></footer>
     </section>
     <section class="card rtc-summary dashboard-metric" aria-labelledby="rtc-summary-title">
@@ -50,30 +60,46 @@
       <footer><span id="rtc-overview-state" class="timestamp">等待检测</span><a href="#rtc-title">查看出口对照<svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron"/></svg></a></footer>
     </section>
   </div>
+  <details id="browser-history" hidden>
+    <summary id="history-title"></summary>
+    <div id="history-rows"></div>
+    <p>按项目对比上次有效地址，仅保留在本页内存中。点击清空或刷新即可删除。地址变化不能单独证明泄漏。</p>
+  </details>
+  <section id="ip-task" class="card" aria-labelledby="ip-task-title">
+    <div class="card-head section-card-head">
+      <div class="section-name"><h3 id="ip-task-title"><svg class="icon" aria-hidden="true"><use href="/icons.svg#globe"/></svg>公网 IP</h3></div>
+      <div class="section-controls"><div id="ip-actions" class="section-actions"></div></div>
+    </div>
+    <p class="result-note">分别获取 IPv4 和 IPv6，对照出口的国家或地区。</p>
+    <a id="geo-retry" class="text-button" href="#ip-quality" hidden>核对 IP 归属 →</a>
+  </section>
   <aside class="details-grid dashboard-network-details" aria-label="解析来源与出口对照">
     <section class="card dns-card" aria-labelledby="dns-title">
       <div class="card-head section-card-head"><div class="section-name"><h3 id="dns-title"><svg class="icon" aria-hidden="true"><use href="/icons.svg#network"/></svg>DNS 解析来源</h3></div><div class="section-controls"><span id="dns-status" class="badge neutral">未检测</span><div id="dns-actions" class="section-actions"></div></div></div>
+      <div class="dns-method-picker">
+        <label>检测方式<select id="dns-mode" aria-describedby="dns-mode-hint"><option value="quick" selected>快速采样 · 最长 6 秒</option><option value="cross">多来源快查 · 最长 15 秒</option><option value="continuous">连续采样 · 最长 8 分钟</option></select></label>
+        <span id="dns-mode-hint">IPLeak 采样 5 次，可能遗漏偶尔出现的解析器。</span>
+      </div>
       <div id="dns-metrics" class="dns-metrics" hidden><strong id="dns-count"></strong><span>条解析器记录</span></div>
       <div id="dns-source-list" class="dns-sources"></div><p id="dns-note" class="result-note" hidden></p>
       <div id="dns-list" class="dns-results"><ul id="dns-rows" class="dns-resolver-grid" aria-label="DNS 解析器检测结果"><li class="dns-cards-empty">点击“检测 DNS”，查看本次解析器列表。</li></ul></div>
-      <details class="explanation"><summary><svg class="icon" aria-hidden="true"><use href="/icons.svg#info"/></svg>如何理解这些解析器</summary><p>使用连续 DNS 采样：同一 40 位会话标识，每次请求使用新的域名序号，最多 300 次；第 100 次起间隔 1 秒。结果实时显示，可随时停止并保留已取得的记录。每张卡片对应检测服务返回的解析器，命中次数直接采用上游累积值；地区和 ISP 来自在线归属查询，不使用本地数据库补全。归属查询失败不影响已取得的 IP 和命中次数。独立采样的时间、浏览器和轮数不同，解析器列表可能不同；解析器与公网出口不同、数量多，都不能单独证明泄漏。</p></details>
+      <details class="explanation"><summary><svg class="icon" aria-hidden="true"><use href="/icons.svg#info"/></svg>如何理解这些解析器</summary><p>快速采样只查 5 次，可能遗漏偶尔出现的解析器。想观察变化时可以切换到连续采样。这两种模式都使用 IPLeak 返回的累积命中次数。归属查询失败时仍保留地址与命中次数。多来源快查只展示每路的一个代表地址。解析器与公网出口不同、数量多，都不能单独证明泄漏。</p></details>
       <footer><span id="dns-time" class="timestamp"></span></footer>
     </section>
     <section class="card rtc-card" aria-labelledby="rtc-title">
       <div class="card-head section-card-head"><div class="section-name"><h3 id="rtc-title"><svg class="icon" aria-hidden="true"><use href="/icons.svg#route"/></svg>WebRTC 出口对照</h3></div><div class="section-controls"><span id="rtc-status" class="badge neutral">未检测</span><div id="rtc-actions" class="section-actions"></div></div></div>
-      <p id="rtc-note" class="result-note">并行检测 4 个 STUN 来源；每源最长 5 秒，取得首个映射地址后结束。不请求摄像头或麦克风。</p><div id="rtc-list" class="rtc-list"></div>
+      <p id="rtc-note" class="result-note">对比 4 个 STUN 来源与公网 IP。每个来源最多等待 5 秒，无需摄像头或麦克风。</p><div id="rtc-list" class="rtc-list"></div>
       <details class="explanation"><summary><svg class="icon" aria-hidden="true"><use href="/icons.svg#info"/></svg>出口不同意味着什么</summary><p>它是需要核对的线索，也可能来自分流、多网卡或不同节点。超时、被限制和无映射地址都不能解释为“无泄漏”。</p></details>
     </section>
   </aside>
   </section>
-  <div id="connectivity-root"></div>
+  <div id="connectivity-root" data-detector="connectivity" hidden></div>
   </div>
-  <p class="country-attribution">国家 / 地区为估计值<button id="geo-retry" class="text-button" hidden>查看 IP 质量体检</button></p>
   <section class="sources"><details id="sources"><summary><svg class="icon" aria-hidden="true"><use href="/icons.svg#info"/></svg><span>检测说明、隐私与许可</span><svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron"/></svg></summary><dl>
     <dt>公网地址</dt><dd>通过在线服务查询当前浏览器的 IPv4 / IPv6。IPv6 请求失败也可能只是没有 IPv6 路由。</dd>
     <dt>国家与国旗</dt><dd>使用随包提供的国家数据库在本地匹配 IPv4 / IPv6；不向第三方发送 IP。没有匹配时显示地区未取得。数据署名：<a href="https://db-ip.com/" target="_blank" rel="noopener noreferrer">IP Geolocation by DB-IP</a>（DB-IP Lite，CC BY 4.0）。</dd>
     <dt>IP 质量与归属</dt><dd>点击 IP 质量体检后，通过在线服务查询出口归属、风险系数和类型。仅当体检出口与浏览器 IP 相同时，才补充这里的城市和网络归属；未知值保持未知。</dd>
-    <dt>DNS 采样</dt><dd>当前浏览器直接以同一会话请求新的 DNS 检测子域名，顺序采样最多 300 次，保留检测服务返回的 IP 与累积命中次数。地区和 ISP 使用在线归属查询；本机后端不发起或转发 DNS 采样，也不修改代理或 DNS 设置。服务方会收到临时标识、解析请求、解析器 IP 和来源地址。不同浏览器、时间与采样次数可能得到不同结果。</dd>
+    <dt>DNS 采样</dt><dd>默认通过 IPLeak 采样 5 次，最长 6 秒。可选连续采样最多 300 次，最长 8 分钟。两者都保留地址、累积命中次数与在线归属。可选的多来源快查每路取一个代表地址，最多访问 IP-API、Surfshark、MyIPStack、Fastly、Bash.ws、BrowserLeaks 和 IPLeak，不额外查询归属。服务方会收到临时标识、解析请求、解析器 IP 和来源地址。三种方式均由当前浏览器直接请求，不修改代理或 DNS 设置。</dd>
     <dt>WebRTC</dt><dd>使用 Google、BlackBerry、Twilio、Cloudflare STUN 服务；四源并行，每源最长 5 秒，记录首个 srflx/prflx 映射候选。候选类型不等于完整 NAT 类型。服务可能被限流或网络阻断。</dd>
     <dt>网站连通性</dt><dd>使用浏览器 GET 检测与内置探测地址，不携带账号 Cookie。默认每站 10 次取最低成功耗时；首轮全部结束后，每 500 ms 启动后续轮次，各站错峰 50 ms，慢请求可重叠，等待全部计划请求结束。可选单次，单站重测始终一次，每次超时 3.6 秒。耗时不是 ICMP Ping；跨域状态码不可见，不验证登录、地区权限或 AI 功能可用性。自定义列表保存在本机，检测结果只保留在本次页面内存。</dd>
     <dt>界面与图标</dt><dd>页面和图标均来自本地文件，国旗使用随包提供的 flag-icons（MIT）。第三方代码与素材的来源和许可见随包文件。</dd>

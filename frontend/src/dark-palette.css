@@ -52,15 +52,15 @@
 :root[data-theme="dark"] body.reactbits-ui .dns-card .section-icon { background:var(--rose-soft); color:var(--rose); }
 :root[data-theme="dark"] body.reactbits-ui :is(button[data-beui],button.primary,button.secondary,a.secondary,select,input:not([type="checkbox"]),textarea) { background:var(--card); color:var(--text); }
 :root[data-theme="dark"] body.reactbits-ui :is(button[data-beui],button.secondary,a.secondary):hover:not(:disabled) { background:var(--surface); border-color:#485160; }
-:root[data-theme="dark"] body.reactbits-ui :is(#start,button.primary) { background:#3b506d; color:#edf2fa; border-color:#536b8b; }
-:root[data-theme="dark"] body.reactbits-ui :is(#start,button.primary):hover:not(:disabled) { background:#465f81; border-color:#647e9f; }
+:root[data-theme="dark"] body.reactbits-ui:not(.dashboard4) :is(#start,button.primary) { background:#3b506d; color:#edf2fa; border-color:#536b8b; }
+:root[data-theme="dark"] body.reactbits-ui:not(.dashboard4) :is(#start,button.primary):hover:not(:disabled) { background:#465f81; border-color:#647e9f; }
 :root[data-theme="dark"] body.reactbits-ui :is(#stop,#clear,button.sidebar-theme-button,.text-button,.context-trigger,.context-close) { background:transparent; }
 :root[data-theme="dark"] body.reactbits-ui .beui-switch button[aria-checked="true"],
 :root[data-theme="dark"] body.reactbits-ui .repair-option input[type="checkbox"]:checked { background:#5b7396; }
 :root[data-theme="dark"] body.reactbits-ui .beui-switch button>span,
 :root[data-theme="dark"] body.reactbits-ui .repair-option input[type="checkbox"]::before { background:#d3d9e4; }
 :root[data-theme="dark"] body.reactbits-ui :is(.badge,.pill,.console-badge,.protection-status,.env-local,.sidebar-edition span,.repair-option em) { background:var(--neutral-bg)!important; color:var(--muted)!important; }
-:root[data-theme="dark"] body.reactbits-ui :is(.badge.ok,.pill.ok,.finding-mark.ok,.change-diff>span:last-child) { background:var(--green-bg)!important; color:var(--green)!important; }
+:root[data-theme="dark"] body.reactbits-ui :is(.badge.ok,.pill.ok,.finding-mark.ok) { background:var(--green-bg)!important; color:var(--green)!important; }
 :root[data-theme="dark"] body.reactbits-ui .badge.warning { background:var(--amber-bg)!important; color:var(--amber)!important; }
 :root[data-theme="dark"] body.reactbits-ui .badge.error { background:#35262c!important; color:var(--red)!important; }
 :root[data-theme="dark"] body.reactbits-ui .badge.active { background:var(--rose-soft)!important; color:var(--rose)!important; }

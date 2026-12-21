@@ -7,10 +7,10 @@
   // Built-in protection plan: system capture, browser DNS and Clash IPv6 off.
   // Reuse existing groups and the original profile script; apply the DNS delta.
   const automaticOptions = 1 | 2 | 4 | 8 | 32 | 64;
-  const networkSections = { 'browser-network': '网络检测', connectivity: '网络检测', 'ip-quality': '网络检测' };
+  const networkSections = { 'browser-network': '浏览器网络', connectivity: '网站连通性', 'ip-quality': 'IP 质量' };
   let token, ready = false, busy = false, submitting = false, planning = false, health, lastOperation, page, toastTimer, statusPending = false, healthPending = false;
   let frameLoaded = false, frameObserver, desktop = false;
-  let claudeBusy = false, reportedConfigBusy = false;
+  let claudeBusy = false, reportedConfigBusy = false, dismissedOperation = null;
   addEventListener('claude-config-busy', event => { claudeBusy = event.detail === true; controls(); });
   async function desktopUpdateStatus() {
     if (!desktop) return;
@@ -52,6 +52,7 @@
     document.querySelectorAll('.review-confirm').forEach(input => input.disabled = locked);
     document.querySelectorAll('.execute-plan').forEach(button => button.disabled = !ready || locked || !button.closest('.review-body').querySelector('.review-confirm').checked);
     $('network-frame').inert = locked;
+    $('network-locked').hidden = !locked;
     if (reportedConfigBusy !== locked) {
       reportedConfigBusy = locked;
       dispatchEvent(new CustomEvent('workbench-config-busy', { detail: locked }));
@@ -62,22 +63,22 @@
     if (!frame.getAttribute('src')) frame.src = '/network';
     frame.hidden = false;
   }
+  function describeBrowserExit() {
+    if (!frameLoaded) return;
+    const context = $('network-frame').contentDocument.getElementById('scan-context');
+    if (!context) return;
+    context.textContent = !desktop ? '当前浏览器' : !health ? '桌面浏览器' :
+      health.detectionProxyPort ? '桌面浏览器 · 代理端口 ' + health.detectionProxyPort : '桌面浏览器 · 系统网络';
+  }
   function focusNetworkSection() {
     const hash = location.hash.slice(1);
     if (page !== 'network' || !frameLoaded) return;
-    const target = Object.hasOwn(networkSections, hash) ? hash : 'ip-quality';
+    const target = Object.hasOwn(networkSections, hash) ? hash : 'browser-network';
     const frame = $('network-frame');
     frame.title = networkSections[target];
     frame.contentWindow.dispatchEvent(new CustomEvent('network-view', { detail: target }));
     const height = Math.ceil(frame.contentDocument.body.getBoundingClientRect().height);
     if (height > 0) frame.style.height = `${height + 2}px`;
-    requestAnimationFrame(() => {
-      if (page !== 'network' || location.hash.slice(1) !== hash) return;
-      const section = frame.contentDocument.getElementById(target);
-      if (!section) return;
-      const top = window.scrollY + frame.getBoundingClientRect().top + section.getBoundingClientRect().top;
-      window.scrollTo({ top: Math.max(0, top - document.querySelector('.topbar').getBoundingClientRect().height - 20), behavior: 'instant' });
-    });
   }
   addEventListener('network-section', event => {
     if (!Object.hasOwn(networkSections, event.detail)) return;
@@ -86,31 +87,31 @@
   });
   $('network-frame').addEventListener('load', () => {
     const frame = $('network-frame');
-    frameLoaded = true; syncDarkTheme(); frameObserver?.disconnect();
+    frameLoaded = true; describeBrowserExit(); syncDarkTheme(); frameObserver?.disconnect();
     const resize = () => { const height = Math.ceil(frame.contentDocument.body.getBoundingClientRect().height); if (height > 0) frame.style.height = `${height + 2}px`; };
     frameObserver = new ResizeObserver(resize); frameObserver.observe(frame.contentDocument.body); resize();
-    frame.contentDocument.querySelector('.network-section-links')?.addEventListener('click', event => {
-      const link = event.target.closest('a');
-      const target = link?.hash === '#ipv4-title' ? 'browser-network' : link?.hash.slice(1);
-      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !Object.hasOwn(networkSections, target)) return;
-      event.preventDefault();
-      dispatchEvent(new CustomEvent('network-section', { detail: target }));
-    });
     focusNetworkSection();
   });
   async function navigate() {
     if (location.hash === '#repair') history.replaceState(null, '', '#overview');
-    const target = location.hash.slice(1); page = titles[target] ? target : 'network';
+    const target = location.hash.slice(1);
+    page = /^claude-(privacy|services|recovery)$/.test(target) ? 'claude' : Object.hasOwn(titles, target) ? target : 'network';
     document.body.dataset.page = page;
     $('desktop-updates').hidden = !desktop || page !== 'settings';
     if (desktop && page === 'settings') desktopUpdateStatus().catch(() => {});
     document.querySelectorAll('.page').forEach(section => section.hidden = section.id !== 'page-' + page);
     document.querySelectorAll('a[data-page],button[data-page]').forEach(link => link.dataset.page === page ? link.setAttribute('aria-current', 'page') : link.removeAttribute('aria-current'));
-    const label = page === 'network' ? networkSections[target] || networkSections['browser-network'] : titles[page];
+    const label = page === 'network' ? Object.hasOwn(networkSections, target) ? networkSections[target] : networkSections['browser-network'] : titles[page];
     document.title = label + ' · Rose in my wake';
     if (page === 'network') { network(); focusNetworkSection(); }
+    showOperation();
     if (page === 'backups' && ready && !busy) try { await loadBackups(); } catch (error) { notice(error.message); }
   }
+  document.querySelector('.skip-link').addEventListener('click', event => {
+    event.preventDefault();
+    $('main-content').focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  });
   addEventListener('hashchange', () => { notice(); navigate(); window.scrollTo(0, 0); }); navigate();
 
   function protectionState() {
@@ -128,20 +129,27 @@
   function presentProtection() {
     if (!health) return;
     const { configured, blocked } = protectionState();
-    $('protection-hero').dataset.state = configured ? 'configured' : 'pending';
+    $('protection-hero').dataset.state = configured ? 'configured' : blocked ? 'blocked' : 'pending';
+    $('protect-now').hidden = blocked;
+    $('view-blockers').hidden = !blocked;
     $('health-kicker').textContent = health.demo ? '演示状态' : configured ? '配置已保存 · 未验证' : blocked ? '当前环境需要处理' : '已完成本机检查';
-    $('health-title').innerHTML = configured ? 'DNS 配置已保存<br>请检测实际出口' : blocked ? '暂不能<br>自动配置' : '系统接管<br>与 DNS 配置';
+    $('health-title').textContent = configured ? '下一步，核对实际出口' : blocked ? '有设置需要先处理' : '配置系统与浏览器 DNS';
     const issues = [...health.findings, health.clashIpv6, health.singMix].filter(item => item && ['无法自动修改', '未找到', '由管理员管理'].includes(item.state));
-    $('health-note').textContent = configured ? 'DNS 增量防护已保存，沿用你的代理组、节点和原有分流。重新打开 Clash 和浏览器后，请检测实际 DNS 出口。已保存不代表实测无泄漏。' : blocked ? !health.host.compatible ? health.host.note || '当前配置结构尚未识别，请查看配置详情后刷新。' : issues.map(item => item.title + '：' + item.detail).join('；') || '暂时无法取得完整配置状态，请刷新状态后重试。' : '沿用你的本机代理组和分流，补齐 6 个检测站点的 DNS 防护及网易／战网直连。保留现有节点、策略组和原规则，先预览差异，再备份应用。';
+    $('health-note').textContent = configured ? 'DNS 增量防护已保存，沿用你的代理组、节点和原有分流。重新打开 Clash 和浏览器后，请检测实际 DNS 出口。已保存不代表实测无泄漏。' : blocked ? !health.host.compatible ? health.host.note || '当前配置结构尚未识别，请查看配置详情后刷新。' : issues.map(item => item.title + '：' + item.detail).join('；') || '暂时无法取得完整配置状态，请刷新状态后重试。' : '开启 TUN 与 DNS 接管，关闭 Clash IPv6。保留节点和原有分流，补齐 6 个检测站点的 DNS 防护及网易／战网直连。确认预览后才写入。';
     $('protect-label').textContent = configured ? '检测配置效果' : blocked ? '暂不可自动配置' : '一键配置';
     $('reconfigure-now').hidden = !configured;
     const system = health.findings[0];
-    $('system-status').textContent = system?.state === '已配置' ? '已配置' : system?.state === '未找到' ? '未识别' : '待配置';
-    $('system-status').className = 'badge ' + (system?.state === '已配置' ? 'ok' : 'neutral');
-    const browsers = health.findings.slice(1).filter(item => item.state === '已配置');
+    const needsReview = item => !item || ['无法自动修改', '未找到', '由管理员管理'].includes(item.state);
+    const systemOk = system?.state === '已配置' && health.clashIpv6?.state === '已关闭';
+    const status = (id, good, review, pending = '待配置') => {
+      $(id).textContent = good ? '已配置' : review ? '需检查' : pending;
+      $(id).className = 'badge ' + (good ? 'ok' : review ? 'warning' : 'neutral');
+    };
+    status('system-status', systemOk, needsReview(system) || needsReview(health.clashIpv6));
+    status('rules-status', health.singMix?.state === '已配置', needsReview(health.singMix));
+    const browsers = health.findings.slice(1, 4).filter(item => item.state === '已配置');
     $('browser-scope').textContent = 'Chrome · Edge · Firefox';
-    $('browser-status').textContent = browsers.length === 3 ? '已配置' : browsers.length ? browsers.length + ' / 3 已配置' : '待配置';
-    $('browser-status').className = 'badge ' + (browsers.length === 3 ? 'ok' : 'neutral');
+    status('browser-status', browsers.length === 3, health.findings.length < 4 || health.findings.slice(1, 4).some(needsReview), browsers.length ? browsers.length + ' / 3 已配置' : '待配置');
   }
   $('close-support').addEventListener('click', () => $('support-dialog').close());
 
@@ -150,9 +158,10 @@
     healthPending = true; $('health-refresh').disabled = true;
     try {
       const data = await api('health'); health = data;
-      presentProtection(); presentClashIpv6();
+      presentProtection(); presentClashIpv6(); describeBrowserExit();
       $('health-meta').textContent = '最近检查 ' + new Date(data.checkedAt).toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit' });
       $('host-version').textContent = data.host.version;
+      $('host-status').dataset.port = desktop && data.detectionProxyPort ? String(data.detectionProxyPort) : '';
       $('host-status').textContent = data.host.found || data.host.compatible ? `${data.host.running ? '正在运行' : '已退出'} · ${data.host.compatible ? '配置结构已识别' : '配置结构需检查'}` : '未识别到客户端';
       $('checked-time').textContent = '本机配置';
       const detection = desktop
@@ -160,8 +169,8 @@
           ? '桌面检测启动时绑定本机 Clash HTTP／混合端口 127.0.0.1:' + data.detectionProxyPort + '；端口变化后请重启工具箱。'
           : '没有识别到正在监听的 Clash HTTP／混合端口，目前沿用系统网络，不能据此判定代理防护有效。' }
         : { title: '开发页检测出口', state: '跟随浏览器', detail: '开发页使用当前浏览器的网络设置；桌面工具箱会读取本机 Clash HTTP／混合端口。' };
-      $('findings').innerHTML = [...data.findings, ...(data.singMix ? [data.singMix] : []), ...(data.tunRuntime ? [data.tunRuntime] : []), detection].map(item => {
-        const good = item.state === '已配置', warning = ['无法自动修改', '未找到', '由管理员管理'].includes(item.state);
+      $('findings').innerHTML = [...data.findings, ...(data.clashIpv6 ? [data.clashIpv6] : []), ...(data.singMix ? [data.singMix] : []), ...(data.tunRuntime ? [data.tunRuntime] : []), detection].map(item => {
+        const good = item.state === '已配置' || item === data.clashIpv6 && item.state === '已关闭', warning = ['无法自动修改', '未找到', '由管理员管理'].includes(item.state);
         return `<div class="finding"><span class="finding-mark ${good ? 'ok' : ''}">${icon(good ? 'check' : item.title.includes('DNS') ? 'globe' : 'route')}</span><div class="finding-copy"><h3>${esc(item.title)}</h3><p>${esc(item.detail)}</p></div><span class="badge ${good ? 'ok' : warning ? 'warning' : 'neutral'}">${esc(item.state)}</span></div>`;
       }).join('');
     } finally { healthPending = false; controls(); }
@@ -172,8 +181,35 @@
     const full = preview.action === 'full-restore', restore = full || preview.action === 'restore';
     const changes = full ? [{ title: 'Clash 完整配置', beforeText: '当前配置（将先保存加密快照）', afterText: `还原 ${preview.preview.fileCount} 个文件；写入 ${preview.preview.writeCount} 个，移除备份后新增的 ${preview.preview.removeCount} 个文件` }] : preview.changes;
     const needsClashExit = full || preview.needsClashExit, clashRunning = full ? preview.preview.clashRunning : preview.clashRunning;
-    const tunDetails = !restore && Array.isArray(preview.tun) && preview.tun.length ? `<section class="tun-preview" aria-labelledby="tun-preview-title"><h3 id="tun-preview-title">虚拟网卡会这样配置</h3><p>支持 System、GVisor、Mixed、Mips；沿用已有协议栈，自动配置接管所需开关。</p><dl>${preview.tun.map(item => `<div><dt>${esc(item.title)}</dt><dd><span>${esc(item.detail)}</span><small>${esc(item.state)}</small></dd></div>`).join('')}</dl></section>` : '';
-    container.innerHTML = `<div class="review-body"><div class="preview-heading"><h2>${full ? '恢复到所选备份时间点' : restore ? '恢复范围' : '一键配置方案'}</h2><span class="badge ${changes.length ? 'active' : 'ok'}">${full ? '本机加密备份' : changes.length + ' 项调整'}</span></div><p class="preview-caption">${full ? (preview.preview.complete ? '将恢复订阅、节点、脚本、分流、DNS 和 TUN 设置。当前配置会被所选时间点覆盖，恢复前自动保存快照。' : '这是恢复前保存的不完整状态快照，用于撤销上次恢复；确认后将还原该状态。') : changes.length ? restore ? '确认后，将恢复以下设置。' : '应用前先在本机加密保存完整 Clash 配置，再备份本次调整涉及的设置。' : '配置已经就绪，无需重复调整。'}</p>${tunDetails}${changes.map(change => `<div class="change"><strong>${esc(change.title)}</strong><div class="change-diff"><span>${esc(change.beforeText)}</span>${icon('chevron')}<span>${esc(change.afterText)}</span></div></div>`).join('')}${needsClashExit ? `<p class="preview-reminder">${clashRunning ? '请先从系统托盘退出 Clash，再继续。' : '操作期间请保持 Clash 关闭，完成后再打开。'}</p>` : ''}${changes.length || restore ? `<label class="confirm-row"><input type="checkbox" class="review-confirm">我已确认${restore ? '本次恢复范围' : '本次配置调整'}</label><div class="review-actions"><button class="primary execute-plan" disabled>${icon(restore ? 'reset' : 'shield')}${full ? '一键恢复完整配置' : restore ? '恢复原设置' : '确认应用配置'}</button><span>${full ? '仅在本机还原' : '需要 Windows 管理员授权'}</span></div>` : '<a href="#network" class="secondary finished-preview">检测防护效果 →</a>'}</div>`;
+    const tunDetails = !restore && Array.isArray(preview.tun) && preview.tun.length
+      ? `<details class="tun-preview"><summary>虚拟网卡参数 · ${preview.tun.length} 项</summary>
+        <p>支持 System、GVisor、Mixed、Mips。沿用现有协议栈，按需调整接管开关。</p>
+        <dl>${preview.tun.map(item => `<div><dt>${esc(item.title)}</dt><dd><span>${esc(item.detail)}</span><small>${esc(item.state)}</small></dd></div>`).join('')}</dl></details>` : '';
+    const caption = full ? preview.preview.complete
+      ? '将覆盖当前订阅、节点、脚本、分流、DNS 和 TUN 设置。恢复前会自动保存快照。'
+      : '这是恢复前保存的不完整快照。确认后将还原到该状态，用于撤销上次恢复。'
+      : restore ? '只恢复下列设置。' : changes.length
+        ? '应用前先在本机加密保存完整 Clash 配置，再备份本次调整涉及的设置。' : '配置已经就绪，无需重复调整。';
+    const reminder = needsClashExit && (restore || changes.length)
+      ? `<p class="preview-reminder">${clashRunning ? '请先从系统托盘退出 Clash，再继续。' : '操作期间请保持 Clash 关闭，完成后再打开。'}</p>` : '';
+    const diff = changes.map(change => `<div class="change">
+      <strong>${esc(change.title)}</strong><div class="change-diff">
+        <span><small>当前</small>${esc(change.beforeText)}</span>${icon('chevron')}
+        <span><small>${restore ? '恢复后' : '应用后'}</small>${esc(change.afterText)}</span>
+      </div></div>`).join('');
+    const action = changes.length || restore ? `<div class="plan-decision">
+      <label class="confirm-row"><input type="checkbox" class="review-confirm">我已确认${restore ? '本次恢复范围' : '本次配置调整'}</label>
+      <div class="review-actions">
+        <button class="primary execute-plan" disabled>${icon(restore ? 'reset' : 'shield')}${full ? '一键恢复完整配置' : restore ? '恢复原设置' : '确认应用配置'}</button>
+        <span>${full ? '仅在本机还原' : '需要 Windows 管理员授权'}</span>
+      </div></div>` : '<a href="#network" class="secondary finished-preview">检测防护效果 →</a>';
+    container.innerHTML = `<div class="review-body">
+      <div class="preview-heading"><h2>${full ? '恢复到所选备份时间点' : restore ? '恢复范围' : '一键配置方案'}</h2>
+        <span class="badge ${changes.length ? 'active' : 'ok'}">${full ? '本机加密备份' : changes.length + ' 项调整'}</span>
+      </div>
+      <p class="preview-caption">${caption}</p>${reminder}${tunDetails}${diff}${action}
+    </div>`;
+    container.closest('dialog').scrollTop = 0;
     container.hidden = false;
     const localError = document.createElement('p'); localError.className = 'notice'; localError.hidden = true; localError.setAttribute('role', 'alert');
     container.querySelector('.review-body').append(localError);
@@ -203,6 +239,12 @@
       $('protection-dialog').showModal();
     } finally { planning = false; $('reconfigure-label').textContent = '再次配置'; presentProtection(); controls(); }
   }
+  $('view-blockers').addEventListener('click', () => {
+    const details = $('configuration-details');
+    details.open = true;
+    details.querySelector('summary').focus({ preventScroll: true });
+    details.scrollIntoView({ block: 'start' });
+  });
   $('protect-now').addEventListener('click', attempt(() => prepareProtection()));
   $('reconfigure-now').addEventListener('click', attempt(() => prepareProtection(true)));
   $('close-protection').addEventListener('click', () => $('protection-dialog').close());
@@ -251,16 +293,34 @@
   $('backups-refresh').addEventListener('click', attempt(loadBackups));
   $('close-restore').addEventListener('click', () => $('restore-dialog').close());
 
+  function showOperation() {
+    const op = lastOperation;
+    const owner = ['restore', 'full-backup', 'full-restore'].includes(op?.action) ? 'backups' : 'overview';
+    // Keep pending work and errors visible. Successful receipts belong only
+    // to the page that initiated the action and can be dismissed there.
+    $('operation').hidden = !op || op.done && (dismissedOperation === op.id || op.result?.success && page !== owner);
+    $('dismiss-operation').hidden = !op?.done;
+  }
+  $('dismiss-operation').addEventListener('click', () => {
+    if (!lastOperation?.done) return;
+    dismissedOperation = lastOperation.id;
+    showOperation();
+    $('main-content').focus({ preventScroll: true });
+  });
+
   function displayOperation(op) {
     if (submitting) return;
-    if (!op) { busy = false; controls(); return; }
+    if (!op) { lastOperation = null; busy = false; showOperation(); controls(); return; }
     const newlyDone = op.done && (!lastOperation || !lastOperation.done || lastOperation.id !== op.id);
-    lastOperation = op; busy = !op.done; $('operation').hidden = false;
-    $('operation-title').textContent = !op.done ? (op.action === 'full-backup' ? '正在完整备份' : op.action === 'full-restore' ? '正在恢复完整配置' : op.phase === 'authorizing' ? '等待管理员授权' : '正在配置防护') : op.result?.success ? (op.result.state === 'unchanged' ? '无需修改配置' : op.action === 'full-backup' ? '完整备份已保存在本机' : op.action === 'full-restore' ? '完整配置已恢复' : op.action === 'restore' ? '原设置已恢复' : '防护配置已就绪') : op.phase === 'cancelled' ? '已取消操作' : '本次操作未完成';
-    $('operation-message').textContent = op.message;
+    if (op.id !== lastOperation?.id || !op.done) dismissedOperation = null;
+    lastOperation = op; busy = !op.done; showOperation();
+    const title = !op.done ? (op.action === 'full-backup' ? '正在完整备份' : op.action === 'full-restore' ? '正在恢复完整配置' : op.phase === 'authorizing' ? '等待管理员授权' : '正在配置防护') : op.result?.success ? (op.result.state === 'unchanged' ? '无需修改配置' : op.action === 'full-backup' ? '完整备份已保存在本机' : op.action === 'full-restore' ? '完整配置已恢复' : op.action === 'restore' ? '原设置已恢复' : '防护配置已就绪') : op.phase === 'cancelled' ? '已取消操作' : '本次操作未完成';
+    if ($('operation-title').textContent !== title) $('operation-title').textContent = title;
+    if ($('operation-message').textContent !== op.message) $('operation-message').textContent = op.message;
     $('operation-actions').hidden = !op.done || !op.result?.success || op.action === 'full-backup';
     controls();
     if (newlyDone) {
+      if ($('operation').hidden) toast(title);
       checkHealth().catch(error => notice(error.message));
       if (page === 'backups') loadBackups().catch(error => notice(error.message));
     }

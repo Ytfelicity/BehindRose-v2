@@ -10,15 +10,18 @@ using BehindRose.Windows;
 
 namespace BehindRose.Desktop;
 
-sealed record Request(string Id, string Command, int Options = 0, string? PlanId = null, string? BackupId = null, int ProxyPort = 0, string? Action = null, string[]? Queries = null, string Profile = "quick", bool IncludeSpeed = false, string? Mode = null);
+sealed record Request(string Id, string Command, int Options = 0, string? PlanId = null, string? BackupId = null, int ProxyPort = 0, string? Action = null, string[]? Queries = null, string Profile = "quick", bool IncludeSpeed = false, string? Mode = null, string? RunId = null);
 sealed record Preview(string Id, string Action, RepairPlan Plan, string? BackupId, DateTimeOffset Expires);
-sealed record ClaudePreview(string Id, ClaudeConfigurationPlan Plan, DateTimeOffset Expires);
+sealed record ClaudePreview(string Id, ClaudeConfigurationPlan Plan, DateTimeOffset Expires, ClaudeProxyTarget? Target);
 sealed record ClaudeTimeZoneStoredPreview(string Id, ClaudeTimeZonePlan Plan, DateTimeOffset Expires);
 sealed record ClashFullStoredPreview(string Id, ClashFullRestorePlan Plan, DateTimeOffset Expires);
 sealed record Operation(string Id, string Action, bool Done, string Phase, string Message, OperationResult? Result = null);
 
 sealed class LocalApp(bool demo)
 {
+    // null = external development browser, zero = WebView2 without an explicit
+    // override, positive = the fixed proxy argument passed at WebView2 creation.
+    public int? WebViewProxyPort { get; set; }
     private bool updating;
     public bool IsBusy { get { lock (gate) return updating || operation is { Done: false }; } }
     public IDisposable? ReserveUpdate()
@@ -26,7 +29,7 @@ sealed class LocalApp(bool demo)
         lock (gate)
         {
             if (updating || operation is { Done: false }) return null;
-            updating = true; quality.Stop(); proxyNetwork.Stop();
+            updating = true; quality.Stop(); proxyNetwork.Stop(); claudeHealth.Stop();
             return new UpdateLease(() => { lock (gate) updating = false; });
         }
     }
@@ -45,6 +48,7 @@ sealed class LocalApp(bool demo)
     private Task? pending;
     private readonly IpPureRunner quality = new(IpPureBrowserClient.QueryAsync);
     private readonly ProxyNetworkRunner proxyNetwork = new();
+    private readonly ClaudeHealthRunner claudeHealth = new();
 
     public object Handle(Request request)
     {
@@ -57,9 +61,19 @@ sealed class LocalApp(bool demo)
             if (request.Command == "quality-stop") return quality.Stop();
             if (request.Command == "proxy-network-status") return proxyNetwork.Snapshot();
             if (request.Command == "proxy-network-stop") return proxyNetwork.Stop();
+            if (request.Command == "claude-health-status") return claudeHealth.Snapshot(request.RunId!);
+            if (request.Command == "claude-health-stop")
+            {
+                claudeHealth.Stop(request.RunId!);
+                return claudeHealth.Snapshot(request.RunId!);
+            }
             if (updating) throw new InvalidOperationException("正在更新程序，请等待更新完成或取消更新。");
             if (operation is { Done: false }) throw new InvalidOperationException("正在处理配置，请等待操作结束。");
-            if (request.Command == "proxy-network-start" && quality.Snapshot().State == "running" || request.Command == "quality-start" && proxyNetwork.Snapshot().State == "running") throw new InvalidOperationException("请先停止另一项体检，以免检测流量影响结果。");
+            if (request.Command is "proxy-network-start" or "quality-start" or "claude-health-start" or "claude-ip-start"
+                && (quality.Snapshot().State == "running" || proxyNetwork.Snapshot().State == "running" || claudeHealth.Running))
+                throw new InvalidOperationException("请先停止正在运行的体检，以免检测流量影响结果。");
+            if (request.Command is "claude-apply" or "claude-proxy-apply" or "claude-proxy-configure" or "claude-restore" or "claude-timezone-apply" or "claude-timezone-restore")
+                claudeHealth.Stop();
             return request.Command switch
             {
                 "health" => Health(),
@@ -73,6 +87,16 @@ sealed class LocalApp(bool demo)
                 "clash-full-restore-plan" => RememberFullRestore(request.BackupId!),
                 "clash-full-restore" => StartFullBackup(request.PlanId!),
                 "claude-inspect" => ClaudeLocal(() => claudeConfiguration.Value.Inspect()),
+                "claude-health-inspect" => ClaudeHealthContext.Inspect(demo, claudeConfiguration.Value, WebViewProxyPort),
+                "claude-ip-port" => ClaudePortStatus(),
+                "claude-process-check" => ClaudeConnectionReport.Inspect(demo),
+                "claude-ip-start" => demo ? throw new InvalidOperationException("演示环境不发起出口检查。")
+                    : claudeHealth.StartExit(request.ProxyPort, ResolveClaudeTarget(request.ProxyPort).Port, IpPureBrowserClient.QueryAsync),
+                "claude-health-start" => demo ? throw new InvalidOperationException("演示环境不发起 Claude 体检。")
+                    : claudeHealth.Start(request.Mode!, request.Mode == "clash" ? ResolveClaudeTarget().Port : null),
+                "claude-proxy-plan" => ClaudeLocal(() => PreviewClaudeProxy(request.ProxyPort)),
+                "claude-proxy-configure" => ClaudeLocal(ConfigureClaudeProxy),
+                "claude-proxy-apply" => ClaudeLocal(() => ExecuteClaude(request.PlanId, "apply", proxyOnly: true)),
                 "claude-plan" => ClaudeLocal(() => RememberClaude(claudeConfiguration.Value.Preview(request.Mode!, request.ProxyPort))),
                 "claude-backups" => ClaudeLocal(() => claudeConfiguration.Value.ListBackups()),
                 "claude-restore-plan" => ClaudeLocal(() => RememberClaude(claudeConfiguration.Value.PreviewRestore(request.BackupId!))),
@@ -111,7 +135,7 @@ sealed class LocalApp(bool demo)
             plan = stored.Plan;
         }
         clashFullPreviews.Clear(); previews.Clear(); claudePreviews.Clear(); claudeTimeZonePreviews.Clear();
-        quality.Stop(); proxyNetwork.Stop();
+        quality.Stop(); proxyNetwork.Stop(); claudeHealth.Stop();
         string id = Guid.NewGuid().ToString("N"), action = plan is null ? "full-backup" : "full-restore";
         operation = new(id, action, false, "running", plan is null ? "正在加密保存本机完整配置……" : "正在保存恢复前快照并还原配置……");
         pending = Task.Run(() =>
@@ -138,30 +162,73 @@ sealed class LocalApp(bool demo)
 
     // Explicit local operations: Claude settings or the optional Windows time zone.
     // The latter invokes the fixed system setter only after a confirmed preview.
-    // Neither path uses network runners, the Clash process or account login.
+    // No path starts network runners, controls Clash or signs into an account.
     private static object ClaudeLocal(Func<object> action)
     {
         try { return action(); }
         catch (InvalidDataException ex) { throw new InvalidOperationException(ex.Message, ex); }
     }
 
-    private object RememberClaude(ClaudeConfigurationPlan plan)
+    private object ClaudePortStatus()
+    {
+        int? port = demo || !HostDiscovery.IsRunning() ? null : DetectionProxy.ReadPort();
+        return new { port, listenerState = demo ? "demo" : ClaudeProxyTarget.Read(port).State };
+    }
+
+    private ClaudeProxyTarget ReadClaudeTarget()
+    {
+        // The demo uses an isolated settings file and never inspects a real process.
+        if (demo) return new(7897, 1, 1, "recognized");
+        try { return ClaudeProxyTarget.Read(HostDiscovery.IsRunning() ? DetectionProxy.ReadPort() : null); }
+        catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException
+            or UnauthorizedAccessException or System.ComponentModel.Win32Exception or System.Security.SecurityException)
+        { return new(0, 0, 0, "unknown"); }
+    }
+
+    private ClaudeProxyTarget ResolveClaudeTarget(int? expectedPort = null)
+    {
+        var target = ReadClaudeTarget();
+        if (target.State != "recognized" || expectedPort.HasValue && target.Port != expectedPort)
+            throw new InvalidOperationException("Clash 端口已变化或未确认由 Mihomo 监听，请重新检查本机。");
+        return target;
+    }
+
+    private object PreviewClaudeProxy(int expectedPort)
+    {
+        var target = ResolveClaudeTarget(expectedPort);
+        return RememberClaude(claudeConfiguration.Value.PreviewProxyOnly(target.Port), target);
+    }
+
+    private object ConfigureClaudeProxy()
+    {
+        claudePreviews.Clear();
+        return new { demo, result = claudeConfiguration.Value.ConfigureProxy(ReadClaudeTarget) };
+    }
+
+    private object RememberClaude(ClaudeConfigurationPlan plan, ClaudeProxyTarget? target = null)
     {
         foreach (var old in claudePreviews.Values.Where(item => item.Expires < DateTimeOffset.UtcNow).ToArray()) claudePreviews.Remove(old.Id);
         if (claudePreviews.Count >= 16) claudePreviews.Remove(claudePreviews.Keys.First());
-        var saved = new ClaudePreview(Guid.NewGuid().ToString("N"), plan, DateTimeOffset.UtcNow.AddMinutes(10));
+        var saved = new ClaudePreview(Guid.NewGuid().ToString("N"), plan, DateTimeOffset.UtcNow.AddMinutes(10), target);
         claudePreviews.Add(saved.Id, saved);
         var view = plan.Preview;
         return new { saved.Id, saved.Expires, view.Action, view.Mode, view.ProxyPort, view.HasChanges, view.Changes, view.Warnings };
     }
 
-    private object ExecuteClaude(string? id, string action)
+    private object ExecuteClaude(string? id, string action, bool proxyOnly = false)
     {
         if (id is null || !claudePreviews.TryGetValue(id, out var saved) || saved.Expires < DateTimeOffset.UtcNow)
             throw new InvalidOperationException("Claude 配置预览已失效，请重新生成。");
-        if (saved.Plan.Preview.Action != action) throw new InvalidDataException("配置预览与执行操作不匹配。");
+        if (saved.Plan.Preview.Action != action || (saved.Target != null) != proxyOnly)
+            throw new InvalidDataException("配置预览与执行操作不匹配。");
         // A preview cannot be replayed, including after a stale-file rejection.
         claudePreviews.Clear();
+        if (saved.Target is { } target)
+        {
+            bool StillCurrent() => target.Matches(ReadClaudeTarget());
+            if (!StillCurrent()) throw new InvalidOperationException("监听进程或端口已更换，未修改 Claude 配置。请重新预览。");
+            return claudeConfiguration.Value.Apply(saved.Plan, StillCurrent);
+        }
         return action == "apply" ? claudeConfiguration.Value.Apply(saved.Plan) : claudeConfiguration.Value.Restore(saved.Plan);
     }
 
@@ -197,7 +264,7 @@ sealed class LocalApp(bool demo)
                     var index = findings.FindIndex(x => x.Title == title);
                     if (index >= 0) findings[index] = new(title, "存在计算机级策略，需由设备管理员调整。", "由管理员管理");
                 }
-        return new { checkedAt = DateTimeOffset.Now, demo, host = new { host.Version, host.Running, host.Compatible, found = host.Executable != null || demo, host.Note }, findings, clashIpv6 = RepairPlanner.InspectClashIpv6(state), singMix = SingMixProfile.Inspect(state), detectionProxyPort = demo ? null : DetectionProxy.ReadPort(), tunRuntime = demo ? new Finding("虚拟网卡运行状态", "演示环境不检查或启用真实网卡。", "演示") : TunAdapterInspection.Read(state) };
+        return new { checkedAt = DateTimeOffset.Now, demo, host = new { host.Version, host.Running, host.Compatible, found = host.Executable != null || demo, host.Note }, findings, clashIpv6 = RepairPlanner.InspectClashIpv6(state), singMix = SingMixProfile.Inspect(state), detectionProxyPort = WebViewProxyPort is > 0 ? WebViewProxyPort : null, tunRuntime = demo ? new Finding("虚拟网卡运行状态", "演示环境不检查或启用真实网卡。", "演示") : TunAdapterInspection.Read(state) };
     }
 
     private object Plan(RepairOptions options)
@@ -264,6 +331,7 @@ sealed class LocalApp(bool demo)
         if (fresh.NeedsClashExit && Host().Running) throw new InvalidOperationException("请先在系统托盘退出 Clash Verge，再点击执行。不会自动关闭你的应用。");
         quality.Stop();
         proxyNetwork.Stop();
+        claudeHealth.Stop();
         previews.Clear();
         operation = new(Guid.NewGuid().ToString("N"), preview.Action, false, "authorizing", demo ? "正在演示……" : "等待 Windows 管理员授权……");
         if (preview.Action == "apply" && fresh.Changes.Count == 0)
@@ -325,7 +393,7 @@ sealed class LocalApp(bool demo)
         return new { message = "已打开 Clash，等待连接就绪后可进行网络复检。" };
     }
 
-    public async Task FinishAsync() { await Task.WhenAll(quality.FinishAsync(), proxyNetwork.FinishAsync()); if (pending is not null) await pending; }
+    public async Task FinishAsync() { await Task.WhenAll(quality.FinishAsync(), proxyNetwork.FinishAsync(), claudeHealth.FinishAsync()); if (pending is not null) await pending; }
     public static string Message(Exception ex) => ex switch
     {
         JsonException => "请求格式不正确。",

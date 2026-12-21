@@ -6,7 +6,7 @@
 
 | 来源 | 用途 | 许可与本地记录 |
 | --- | --- | --- |
-| MyIP / IPCheck.ing | 网站连通性、WebRTC 等检测逻辑和参考源码 | MIT；`vendor/MyIP/LICENSE`、`licenses/MyIP-LICENSE.txt` |
+| MyIP / IPCheck.ing | 网站连通性、WebRTC、多来源 DNS 快查，版本固定于 a185d1844d28e7535ea3ec5c0277280a77435609 | MIT；`vendor/MyIP/LICENSE`、`licenses/MyIP-LICENSE.txt` |
 | beUI | 工作台组件 | MIT；`licenses/beui-LICENSE.txt` |
 | React Bits | 本应用集成的动效组件；公开来源与哈希记录，不公开重复注册表源码快照 | 自定义 MIT + Commons Clause；`licenses/react-bits-LICENSE.md`；原始及改编部分不适用本项目非商业许可，不作为独立组件包分发 |
 | GSAP | 当前 UI 动效工具 | 标准专用许可；`licenses/GSAP-NOTICE.txt` 记录安装版本版权、官方条款链接与日期，不标为 MIT |

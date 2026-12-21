@@ -15,6 +15,7 @@ const lines = createInterface({ input: child.stdout });
 const allowedCommands = new Set([
   'health', 'backups', 'execute', 'claude-inspect', 'claude-plan',
   'claude-apply', 'claude-backups', 'claude-restore-plan', 'claude-restore',
+  'claude-proxy-plan', 'claude-proxy-apply', 'claude-proxy-configure',
   'claude-timezone-inspect', 'claude-timezone-plan', 'claude-timezone-apply',
   'claude-timezone-backups', 'claude-timezone-restore-plan', 'claude-timezone-restore',
 ]);
@@ -336,7 +337,53 @@ try {
   assert.deepEqual(await data('claude-backups'), claudeBackupsBeforeTimeZone);
   assert.deepEqual(stableHealth(await data('health')), initialHealth);
   assert.deepEqual(await data('backups'), initialClashBackups);
-  console.log('PASS: offline Claude and optional time-zone demo inspect → preview → apply → no-op → restore, official mode, redaction, input validation, token isolation and unchanged unrelated state. No network tests.');
+  for (const fields of [{}, { proxyPort: 0 }, { proxyPort: 7898 }, { proxyPort: 7897, mode: 'official' },
+    { proxyPort: 7897, target: 'other' }, { proxyPort: 7897, processId: 1 }]) await rejected('claude-proxy-plan', fields);
+  const ordinary = await data('claude-plan', { mode: 'preserve', proxyPort: 7897 });
+  await rejected('claude-proxy-apply', { planId: ordinary.id });
+  const minimal = await data('claude-proxy-plan', { proxyPort: 7897 });
+  assertPreview(minimal, 'apply', 'preserve', 7897);
+  assert.deepEqual(minimal.changes.map(item => item.title), ['HTTP_PROXY', 'HTTPS_PROXY']);
+  await rejected('claude-apply', { planId: minimal.id });
+  await rejected('claude-proxy-apply', { planId: minimal.id, proxyPort: 7897 });
+  await rejected('claude-proxy-apply', {});
+  assert.deepEqual(await data('claude-inspect'), claudeBeforeTimeZone);
+  const proxySaved = await data('claude-proxy-apply', { planId: minimal.id });
+  assert.ok(proxySaved.success && proxySaved.backupId);
+  assert.equal((await data('claude-inspect')).configuredProxyPort, 7897);
+  await rejected('claude-proxy-apply', { planId: minimal.id });
+  const repeated = await data('claude-proxy-plan', { proxyPort: 7897 });
+  assert.equal(repeated.hasChanges, false);
+  assert.equal((await data('claude-proxy-apply', { planId: repeated.id })).state, 'unchanged');
+  const undo = await data('claude-restore-plan', { backupId: proxySaved.backupId });
+  await rejected('claude-proxy-apply', { planId: undo.id });
+  assert.equal((await data('claude-restore', { planId: undo.id })).state, 'restored');
+  assert.deepEqual(await data('claude-inspect'), claudeBeforeTimeZone);
+  assert.deepEqual(stableHealth(await data('health')), initialHealth);
+  assert.deepEqual(await data('claude-timezone-inspect'), initialTimeZone);
+  for (const fields of [{ proxyPort: 7897 }, { mode: 'official' }, { planId: 'f'.repeat(32) }, { path: 'untrusted' }])
+    await rejected('claude-proxy-configure', fields);
+  const stalePlan = await data('claude-proxy-plan', { proxyPort: 7897 });
+  const priorBackups = await data('claude-backups');
+  const singleClick = await data('claude-proxy-configure');
+  assert.equal(singleClick.demo, true);
+  assertKeys(singleClick.result, ['state', 'message', 'proxyPort', 'backedUp', 'bypassApi', 'customRoute']);
+  assert.equal(singleClick.result.state, 'applied');
+  assert.equal(singleClick.result.backedUp, true);
+  assert.equal(singleClick.result.proxyPort, 7897);
+  assert.deepEqual((await data('claude-inspect')).customModelVariables, claudeBeforeTimeZone.customModelVariables);
+  await rejected('claude-proxy-apply', { planId: stalePlan.id });
+  const same = await data('claude-proxy-configure');
+  assert.equal(same.result.state, 'unchanged');
+  assert.equal(same.result.backedUp, false);
+  const additions = (await data('claude-backups')).filter(row => !priorBackups.some(old => row.id === old.id));
+  assert.equal(additions.length, 1);
+  const revert = await data('claude-restore-plan', { backupId: additions[0].id });
+  assert.equal((await data('claude-restore', { planId: revert.id })).state, 'restored');
+  assert.deepEqual(await data('claude-inspect'), claudeBeforeTimeZone);
+  assert.deepEqual(stableHealth(await data('health')), initialHealth);
+  assert.deepEqual(await data('claude-timezone-inspect'), initialTimeZone);
+  console.log('PASS: one-click proxy, no-op, encrypted undo, invalid input rejection, preview isolation, legacy settings, timezone and redaction. No network tests.');
 } finally {
   child.stdin.end();
   const shutdownTimer = setTimeout(() => child.kill(), 10000);

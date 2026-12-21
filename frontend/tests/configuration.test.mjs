@@ -52,6 +52,11 @@ try {
   await expect(page.locator('#quick-review')).toContainText('保留节点、策略组和原有分流');
   await expect(page.locator('#quick-review')).toContainText('Clash 关闭');
   await expect(page.locator('#quick-review')).not.toContainText('先启动');
+  await expect(page.locator('#quick-review .preview-reminder')).toBeInViewport();
+  await expect(page.locator('#quick-review .change').first()).toBeInViewport();
+  await expect(page.locator('#quick-review .tun-preview dl')).toBeHidden();
+  await page.locator('#quick-review .tun-preview summary').click();
+  await expect(page.locator('#quick-review .tun-preview dl')).toBeVisible();
   await expect(page.locator('#quick-review .tun-preview dl>div').filter({ has: page.locator('dt', { hasText: 'TUN 模式堆栈' }) }).locator('dd>span')).toHaveText('Mips');
   await expect(page.locator('#quick-review .tun-preview')).toContainText('CustomTun');
   await expect(page.locator('#quick-review .tun-preview')).toContainText('1400');

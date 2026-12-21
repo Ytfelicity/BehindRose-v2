@@ -9,14 +9,14 @@ const session = 'a'.repeat(40), address = '1.1.1.1', ipv6 = '2606:4700:4700::111
 const json = value => new Response(JSON.stringify(value), { headers: { 'Content-Type': 'application/json' } });
 const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
 function deferred() { let resolve; const promise = new Promise(yes => { resolve = yes; }); return { promise, resolve }; }
-function clock() {
+function clock(autoSeconds) {
   let next = 0;
   const pending = new Map(), delays = [];
   return {
     pending, delays,
     setTimeout(callback, delay) {
       const id = ++next; pending.set(id, { callback, delay });
-      if (delay === 1 || delay === 1000) {
+      if (delay === 1 || (autoSeconds && delay === 1000)) {
         delays.push(delay);
         queueMicrotask(() => { if (pending.delete(id)) callback(); });
       }
@@ -26,8 +26,8 @@ function clock() {
     fire(delay) { for (const [id, timer] of [...pending]) if (timer.delay === delay) { pending.delete(id); timer.callback(); } },
   };
 }
-function runtime({ probe, details, onRequest } = {}) {
-  const timers = clock(), requests = [];
+function runtime({ probe, details, onRequest, autoSeconds = true } = {}) {
+  const timers = clock(autoSeconds), requests = [];
   const run = createIpLeakDnsRunner({
     ...timers, session: () => session,
     fetch: async (url, options) => {
@@ -40,7 +40,68 @@ function runtime({ probe, details, onRequest } = {}) {
       return details ? details(ip, options) : json({ ip, isp_name: '<Provider & Co.>', country_name: 'Australia', country_code: 'AU', region_name: 'New South Wales', city_name: 'Sydney', reverse: '', extra: { upstream: true } });
     },
   });
-  return { timers, requests, run };
+  return { timers, requests, quick: run, run: (signal, publish) => run(signal, publish, 'continuous') };
+}
+{
+  const rt = runtime(), updates = [];
+  const [result] = await rt.quick(new AbortController().signal, row => updates.push(row.completedQueries));
+  assert.equal(result.status, 'ready');
+  assert.equal(result.totalQueries, 5);
+  assert.equal(result.completedQueries, 5);
+  assert.equal(result.rows[0].hits, 5);
+  assert.equal(rt.requests.filter(r => r.url.endsWith('/dnsdetection/')).length, 5);
+  assert.deepEqual([...new Set(updates)], [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(rt.timers.delays, [1, 1, 1, 1]);
+  assert.equal(rt.timers.pending.size, 0);
+}
+for (const [mode, limit] of [['quick', 6000], ['run', 12000], ['run', 480000]]) {
+  const gate = deferred(), parent = new AbortController(), updates = [];
+  const rt = runtime({ probe: step => step === 1 ? json({ session, ip: { [address]: step } }) : gate.promise });
+  const pending = rt[mode](parent.signal, row => updates.push(row));
+  for (let i = 0; i < 20 && rt.requests.length < 3; i++) await flush();
+  const finalRequest = rt.requests.at(-1);
+  assert.match(finalRequest.url, /-2\.ipleak\.net/);
+  rt.timers.fire(limit);
+  const [result] = await pending;
+  assert.equal(result.status, 'unavailable');
+  assert.equal(result.timedOut, true);
+  assert.match(result.note, /超时/);
+  assert.equal(result.completedQueries, 1);
+  assert.equal(result.rows[0].hits, 1);
+  assert.equal(finalRequest.options.signal.aborted, true);
+  assert.equal(parent.signal.aborted, false, 'A DNS timeout is local to the DNS job');
+  const updateCount = updates.length;
+  gate.resolve(json({ session, ip: { [ipv6]: 2 } })); await flush();
+  assert.equal(updates.length, updateCount);
+  assert.equal(rt.requests.length, 3);
+  assert.equal(rt.timers.pending.size, 0);
+}
+{
+  const parent = new AbortController(), rt = runtime({ probe: () => new Promise(() => {}) });
+  const pending = rt.quick(parent.signal);
+  rt.timers.fire(6000);
+  const [result] = await pending;
+  assert.equal(result.timedOut, true);
+  assert.equal(result.completedQueries, 0);
+  assert.equal(result.status, 'unavailable');
+  assert.deepEqual(result.rows, []);
+  assert.equal(rt.timers.pending.size, 0);
+}
+for (const [limit, stop] of [[6000, false], [1000, false], [6000, true]]) {
+  const gate = deferred(), parent = new AbortController(), rt = runtime({ details: () => gate.promise, autoSeconds: false });
+  const pending = rt.quick(parent.signal);
+  for (let i = 0; i < 20 && ![...rt.timers.pending.values()].some(t => t.delay === 1000); i++) await flush();
+  if (stop) parent.abort();
+  else rt.timers.fire(limit);
+  const [result] = await pending;
+  assert.equal(result.status, stop ? 'cancelled' : 'ready');
+  assert.equal(result.completedQueries, 5);
+  assert.equal(result.rows[0].hits, 5);
+  assert.ok(result.rows.every(row => row.metadataStatus === 'unavailable'));
+  assert.ok(rt.requests.filter(r => r.url.includes('/json/')).every(r => r.options.signal.aborted));
+  gate.resolve(json({ ip: address, isp_name: 'Late' })); await flush();
+  assert.equal(result.rows[0].isp, '');
+  assert.equal(rt.timers.pending.size, 0);
 }
 {
   const rt = runtime(), updates = [];
@@ -126,4 +187,4 @@ for (const invalid of [{ session: 'b'.repeat(40), ip: {} }, { session, ip: { 'ht
   const [result] = await createIpLeakDnsRunner({ session: () => '../invalid', fetch: async () => { requested = true; return json({}); } })(new AbortController().signal);
   assert.equal(result.status, 'unavailable'); assert.equal(requested, false);
 }
-console.log('PASS: IPLeak browser-only sequential 300-query protocol, official session/label/timing, cumulative hits, progressive cards, metadata mapping, invalid/empty/failure states, cancellation and late-response isolation.');
+console.log('PASS: default 5-query IPLeak sampler, 6-second deadline, optional metadata grace, cancellation, bounded continuous mode, sequential 300-query protocol, official session/label/timing, cumulative hits, progressive cards, metadata mapping, invalid/empty/failure states, cancellation and late-response isolation.');

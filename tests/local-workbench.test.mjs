@@ -33,6 +33,25 @@ async function complete() {
 }
 try {
   const initial = await data('health'); assert.equal(initial.demo, true); assert.equal(initial.findings.length, 4);
+  const inspection = await data('claude-health-inspect');
+  assert.deepEqual(await data('claude-ip-port'), { port: null, listenerState: 'demo' });
+  assert.equal((await call('claude-ip-port', { proxyPort: 1234 })).ok, false);
+  assert.equal(inspection.demo, true);
+  assert.equal(inspection.process, null);
+  assert.equal(inspection.listenerState, 'demo');
+  assert.equal(inspection.systemProxy, null);
+  const connections = await data('claude-process-check');
+  assert.equal(connections.state, 'demo');
+  assert.equal(connections.processes, 0);
+  assert.equal((await call('claude-process-check', { processId: 42 })).ok, false);
+  assert.doesNotMatch(JSON.stringify(inspection), /processId|startTicks|proxyServer|autoConfigURL/i);
+  assert.doesNotMatch(JSON.stringify(inspection), /gateway|token|example\.invalid/i);
+  for (const fields of [{ mode: 'default' }, { mode: 'clash' }, { mode: 'unknown' }, { mode: 'clash', proxyPort: 7897 }])
+    assert.equal((await call('claude-health-start', fields)).ok, false, 'Demo or malformed probes are blocked');
+  assert.equal((await call('claude-health-inspect', { url: 'https://example.invalid/' })).ok, false);
+  assert.equal((await call('claude-health-stop', { runId: 'not-a-run' })).ok, false);
+  for (const fields of [{}, { proxyPort: 0 }, { proxyPort: 7897 }, { proxyPort: 7897, url: 'https://example.invalid' }])
+    assert.equal((await call('claude-ip-start', fields)).ok, false, 'Demo rejects egress probes');
   assert.deepEqual(await data('backups'), []);
   assert.equal((await call('plan', { options: 128 })).ok, false);
   const ipv6Plan = await data('plan', { options: 32 });
@@ -155,6 +174,26 @@ try {
     { command: 'clash-full-restore-plan', backupId: '../../escape' },
     { command: 'clash-full-restore', planId: 'b'.repeat(32), backupId: 'a'.repeat(32) },
   ]) assert.equal((await send(request)).status, 400, 'Full-backup transport cannot accept paths or unexpected fields');
+  for (const request of [{ command: 'claude-ip-port' }, { command: 'claude-ip-start', proxyPort: 7897 }, { command: 'claude-health-inspect' }, { command: 'claude-health-start', mode: 'clash' },
+    { command: 'claude-proxy-plan', proxyPort: 7897 }, { command: 'claude-proxy-apply', planId: 'b'.repeat(32) },
+    { command: 'claude-process-check' }, { command: 'claude-proxy-configure' },
+    { command: 'claude-backups' }, { command: 'claude-restore-plan', backupId: 'c'.repeat(32) }, { command: 'claude-restore', planId: 'd'.repeat(32) },
+    { command: 'claude-health-status', runId: 'a'.repeat(32) }, { command: 'claude-health-stop', runId: 'a'.repeat(32) }])
+    assert.equal((await send(request)).status, 200);
+  for (const request of [{ command: 'claude-health-inspect', extra: true }, { command: 'claude-health-start' },
+    { command: 'claude-proxy-configure', proxyPort: 7897 }, { command: 'claude-proxy-configure', mode: 'official' },
+    { command: 'claude-proxy-configure', planId: 'a'.repeat(32) },
+    { command: 'claude-proxy-plan' }, { command: 'claude-proxy-plan', proxyPort: 65536 },
+    { command: 'claude-process-check', name: 'other' }, { command: 'claude-process-check', proxyPort: 7897 },
+    { command: 'claude-proxy-plan', proxyPort: 7897, mode: 'official' }, { command: 'claude-plan', mode: 'official', proxyPort: 7897 },
+    { command: 'claude-proxy-apply', planId: ['a'.repeat(32)] }, { command: 'claude-proxy-apply', planId: 'a'.repeat(32), proxyPort: 9876 },
+    { command: 'claude-restore-plan', backupId: '../backup' }, { command: 'claude-restore', planId: '' },
+    { command: 'claude-ip-start', proxyPort: 0 }, { command: 'claude-ip-start', proxyPort: 65536 },
+    { command: 'claude-ip-port', proxyPort: 7897 },
+    { command: 'claude-ip-start', proxyPort: 7897, mode: 'default' }, { command: 'claude-ip-start', proxyPort: '7897' },
+    { command: 'claude-health-start', mode: 'clash', proxyPort: 8888 }, { command: 'claude-health-start', mode: 'direct' },
+    { command: 'claude-health-status', runId: ['a'.repeat(32)] }, { command: 'claude-health-stop', runId: 'invalid' }])
+    assert.equal((await send(request)).status, 400);
   const dnsId = '11111111-2222-4333-8444-555555555555';
   for (const action of ['register', 'round', 'result']) assert.equal((await send({ command: 'dnsleaktest', action, queries: [dnsId] })).status, 400, 'Retired DNS control endpoint must be rejected');
   for (const request of [
@@ -195,6 +234,7 @@ try {
   assert.equal((await send({}, {}, 'OPTIONS')).status, 405);
   assert.equal((await send({ command: 'health', extra: 'x'.repeat(5000) })).status, 413);
   assert.equal((await fetch(origin + '/api/session', { headers: { 'Sec-Fetch-Site': 'cross-site' } })).status, 403);
-  assert.equal(calls, 13, 'Only valid bounded commands reach the local host; retired VPS/DNS commands and unknown option bits are rejected');
+  assert.equal((await send({ command: 'claude-proxy-configure' }, { 'X-BehindRose-Token': '' })).status, 403);
+  assert.equal(calls, 26, 'Only valid bounded commands reach the local host; retired VPS/DNS commands and unknown option bits are rejected');
   console.log('PASS: loopback Host/Origin, CSRF token, preflight, content type, body size and command allowlist boundaries.');
 } finally { await new Promise(resolve => server.close(resolve)); }

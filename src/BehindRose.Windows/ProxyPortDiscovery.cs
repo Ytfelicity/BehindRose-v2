@@ -83,7 +83,7 @@ public static class ProxyPortDiscovery
         return new(candidates.OrderBy(item => item.Key).Select(item => new LocalProxyPort(item.Key, item.Value.Order(StringComparer.Ordinal).ToArray(), listeners[item.Key].All(endpoint => IPAddress.IsLoopback(endpoint.Address)))).ToArray(), notes.ToArray());
     }
 
-    private static bool TryLocalHttpPort(string? value, out int port)
+    internal static bool TryLocalHttpPort(string? value, out int port)
     {
         port = 0;
         if (string.IsNullOrWhiteSpace(value) || value.Length > 2048) return false;

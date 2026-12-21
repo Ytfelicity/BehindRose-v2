@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
 import { launchCaptureBrowser } from '../scripts/browser-runtime.mjs';
+const base = new URL(process.env.BEHINDROSE_TEST_URL || 'http://127.0.0.1:4317/');
 const browser = await launchCaptureBrowser();
 const page = await browser.newPage({ viewport: { width: 1200, height: 950 }, reducedMotion: 'reduce' });
 const errors = [], commands = [], external = [];
@@ -25,10 +26,10 @@ await page.route('**/api/local', async route => {
   return route.fulfill({ json: { data: status } });
 });
 try {
-  await page.goto('http://127.0.0.1:4317/network#ip-quality');
+  await page.goto(new URL('/network#ip-quality', base).href);
   const section = page.locator('#ip-quality');
   await expect(section).toHaveAttribute('data-state', 'idle');
-  await expect(page.getByRole('combobox', { name: '体检出口' })).toHaveValue('proxy');
+  await expect(page.getByRole('radio', { name: '本机 HTTP 代理' })).toBeChecked();
   await expect(page.getByRole('combobox', { name: '检测代理端口' })).toHaveValue('');
   await expect(page.getByRole('button', { name: '开始质量体检', exact: true })).toBeDisabled();
   await page.getByRole('combobox', { name: '检测代理端口' }).selectOption('10809');
@@ -48,6 +49,12 @@ try {
   await page.reload(); await expect(section).toHaveAttribute('data-state', 'complete');
   await expect(page.getByRole('combobox', { name: '检测代理端口' })).toHaveValue('10809');
   assert.equal(commands.filter(c => c.command === 'quality-start').length, starts, 'Refresh only restores');
+  await page.getByRole('radio', { name: '本机默认网络' }).check();
+  await expect(page.locator('.quality-receipt')).toContainText('上次结果');
+  await expect(page.locator('.quality-mismatch')).toContainText('已切换检测出口');
+  assert.equal(commands.filter(c => c.command === 'quality-start').length, starts, 'Changing route is not consent to probe');
+  await page.getByRole('radio', { name: '本机 HTTP 代理' }).check();
+  await expect(page.locator('.quality-receipt')).toContainText('体检结果');
   mode = 'error';
   await page.getByRole('button', { name: '重新质量体检', exact: true }).click();
   await expect(section).toHaveAttribute('data-state', 'failed');
@@ -61,11 +68,12 @@ try {
   await page.getByRole('combobox', { name: '检测代理端口' }).selectOption('manual');
   await page.getByRole('textbox', { name: '本机 HTTP 代理端口' }).fill('99999');
   const beforeInvalid = commands.filter(c => c.command === 'quality-start').length;
-  await page.getByRole('button', { name: '开始质量体检', exact: true }).click();
+  await expect(page.getByRole('button', { name: '开始质量体检', exact: true })).toBeDisabled();
+  await expect(page.getByRole('textbox', { name: '本机 HTTP 代理端口' })).toHaveAttribute('aria-invalid', 'true');
   await expect(page.locator('.quality-message')).toContainText('1–65535');
   assert.equal(commands.filter(c => c.command === 'quality-start').length, beforeInvalid);
   mode = 'success';
-  await page.getByRole('combobox', { name: '体检出口' }).selectOption('default');
+  await page.getByRole('radio', { name: '本机默认网络' }).check();
   await page.getByRole('button', { name: '开始质量体检', exact: true }).click();
   await expect(section).toHaveAttribute('data-state', 'complete');
   assert.equal(commands.filter(c => c.command === 'quality-start').at(-1).proxyPort, 0);
@@ -86,7 +94,7 @@ try {
   // Exercise the same trusted origin as the native WebView, serving only local assets.
   await nativePage.route('https://diagnostics.behindrose.invalid/**', async route => {
     const pathname = new URL(route.request().url()).pathname;
-    const response = await page.request.get('http://127.0.0.1:4317' + (pathname === '/' ? '/network' : pathname));
+    const response = await page.request.get(base.origin + (pathname === '/' ? '/network' : pathname));
     await route.fulfill({ response });
   });
   await nativePage.addInitScript(({ fixture, url }) => {

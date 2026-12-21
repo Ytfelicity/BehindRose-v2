@@ -4,7 +4,7 @@
   "license": "MIT",
   "copyright": "Copyright (c) 2026 Jason Ng",
   "generatedModule": "frontend/src/vendor/myip-dns.mjs",
-  "generatedSha256": "bf5c547d3a6789c3a4e6e29fb45077ac5c6ce52c8b3080ee6be4370c52c566b9",
+  "generatedSha256": "3c7538c5bd8113f0b7e81faabd6da4865ad5eb48f3c81f8b737bbd1e1f61aff2",
   "defaultProviders": [
     {
       "id": "ipapi",
@@ -63,6 +63,6 @@
     "ipleak": "51956c3d9a375b3170b576cc91d3c5f656e92904dcaaff6f8ff72002b6ee0a50"
   },
   "extraction": "Function bodies unchanged; static ES module imports/exports removed for lexical embedding.",
-  "hostAdaptation": "Per-run fetch injection with parent cancellation and no credentials/referrers; 200ms startup stagger; await full fallback settlement instead of upstream 6s report race.",
+  "hostAdaptation": "Per-run fetch injection with parent cancellation, no credentials/referrers and a 256 KiB decoded body limit; 200ms startup stagger; await full fallback settlement instead of upstream 6s report race.",
   "metadata": "Resolver IP only. Country/ASN enrichment is the host responsibility; no MyIP MaxMind or authenticated enhanced DNS endpoint."
 }

@@ -77,6 +77,12 @@ public static class ClaudeConfigurationPlanner
     }
 
     public static ClaudeConfigurationDraft Build(byte[]? before, string mode, int proxyPort, string[]? externalConflicts = null)
+        => BuildCore(before, mode, proxyPort, externalConflicts, false);
+
+    public static ClaudeConfigurationDraft BuildProxyOnly(byte[]? before, int proxyPort, string[]? externalConflicts = null)
+        => BuildCore(before, "preserve", proxyPort, externalConflicts, true);
+
+    private static ClaudeConfigurationDraft BuildCore(byte[]? before, string mode, int proxyPort, string[]? externalConflicts, bool proxyOnly)
     {
         if (mode is not ("preserve" or "official")) throw new InvalidDataException("请选择保留当前接入方式或官方订阅。");
         if (proxyPort is < 1 or > 65535) throw new InvalidDataException("HTTP / 混合代理端口必须在 1–65535 之间。");
@@ -97,7 +103,8 @@ public static class ClaudeConfigurationPlanner
             if (root.Remove("forceLoginMethod")) changes.Add(new("登录方式限制", "已有登录方式限制（值不展示）", "允许选择 Claude 官方订阅登录"));
             warnings.Add("官方模式需要你之后自行登录有效的 Claude 订阅。本操作不会登录、注销或删除会话。");
         }
-        else warnings.Add("保留现有网关、模型和认证设置；仅调整 Claude 的代理变量。");
+        else warnings.Add(proxyOnly ? "保留网关、模型、认证、ALL_PROXY 和 NO_PROXY。已有的绕行规则仍可能生效。"
+                                    : "保留现有网关、模型和认证设置，仅调整 Claude 的代理变量。");
         string proxy = $"http://127.0.0.1:{proxyPort}";
         foreach (string name in new[] { "HTTP_PROXY", "HTTPS_PROXY" })
         {
@@ -116,7 +123,7 @@ public static class ClaudeConfigurationPlanner
         foreach (string item in new[] { "localhost", "127.0.0.1", "::1" })
             if (!exemptions.Contains(item, StringComparer.OrdinalIgnoreCase)) exemptions.Add(item);
         string noProxy = string.Join(',', exemptions);
-        if (originalNoProxy != noProxy || noProxyKey != "NO_PROXY")
+        if (!proxyOnly && (originalNoProxy != noProxy || noProxyKey != "NO_PROXY"))
         {
             if (noProxyKey is not null) env.Remove(noProxyKey);
             env["NO_PROXY"] = noProxy;

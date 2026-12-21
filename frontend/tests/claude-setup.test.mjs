@@ -15,13 +15,13 @@ const output = await build({
 });
 let state = 'success';
 const requests = [];
-const allowed = new Set(['claude-inspect', 'claude-plan', 'claude-apply', 'claude-backups', 'claude-restore-plan', 'claude-restore']);
+const allowed = new Set(['claude-proxy-configure', 'claude-backups', 'claude-restore-plan', 'claude-restore', 'claude-timezone-backups', 'claude-timezone-restore-plan', 'claude-timezone-restore']);
 const fetchFixture = async (url, options = {}) => {
   assert.ok(['/api/session', '/api/local'].includes(url), 'Only the local application bridge is allowed');
   requests.push({ url, options });
   if (url === '/api/session') return {
     ok: state !== 'session-http-error',
-    json: async () => ({ ready: state !== 'not-ready', token: 'fixture-session', error: state === 'not-ready' ? '服务未就绪' : undefined }),
+    json: async () => ({ ready: state !== 'not-ready', token: 'fixture-session', desktop: state === 'desktop', error: state === 'not-ready' ? '服务未就绪' : undefined }),
   };
   const body = JSON.parse(options.body);
   assert.ok(allowed.has(body.command), 'No diagnostic or network-test commands are allowed');
@@ -33,14 +33,11 @@ const fetchFixture = async (url, options = {}) => {
 };
 const module = { exports: {} };
 vm.runInNewContext(output.outputFiles[0].text, { module, exports: module.exports, require: createRequire(import.meta.url), fetch: fetchFixture, AbortSignal, console }, { filename: 'claude-setup-fixture.cjs' });
-const { validateClaudePort, claudeSetupApi, ClaudeSetup, claudePlanCanExecute, claudeBackupModeLabel, claudeBackupStateLabel, claudeDateLabel } = module.exports;
+const { validateClaudePort, claudeSetupApi, ClaudeRecovery, claudeBackupModeLabel, claudeBackupStateLabel, claudeDateLabel } = module.exports;
 
 for (const [text, expected] of [['1', 1], ['7897', 7897], ['65535', 65535], [' 7897 ', 7897], ['0', null], ['65536', null], ['-1', null], ['7.5', null], ['1e3', null], ['', null], ['http://127.0.0.1:7897', null], ['7897abc', null]]) {
   assert.equal(validateClaudePort(text), expected, `Port validation: ${text}`);
 }
-assert.equal(claudePlanCanExecute({ action: 'restore', hasChanges: false }), true, 'An already-reverted backup still needs its recovery record completed');
-assert.equal(claudePlanCanExecute({ action: 'restore', hasChanges: true }), true);
-assert.equal(claudePlanCanExecute({ action: 'apply', hasChanges: false }), false, 'A no-op configuration does not write a backup');
 assert.equal(claudeBackupModeLabel('restore'), '恢复前备份');
 assert.equal(claudeBackupModeLabel('unknown'), '无法识别');
 assert.equal(claudeBackupStateLabel('rollback-failed'), '自动回退未完成，需恢复');
@@ -50,41 +47,44 @@ assert.equal(claudeBackupStateLabel('applying'), '执行状态待核对');
 assert.equal(claudeBackupStateLabel('completion-unknown'), '完成状态不明确（需人工核对）');
 assert.equal(claudeDateLabel(null), '时间无法读取');
 assert.equal(claudeDateLabel('bad-date'), '时间无法读取');
-assert.equal(renderToStaticMarkup(React.createElement(ClaudeSetup, { active: false })), '');
-const markup = renderToStaticMarkup(React.createElement(ClaudeSetup, { active: true }));
-assert.match(markup, /只处理本机配置，不做网络测试/);
-assert.match(markup.match(/<input[^>]*value="preserve"[^>]*>/)?.[0] ?? '', /checked=""/);
-assert.doesNotMatch(markup.match(/<input[^>]*value="official"[^>]*>/)?.[0] ?? '', /checked=""/);
-assert.match(markup, /预览一键配置/);
-assert.match(markup, /不执行登录/);
-assert.equal(requests.length, 0, 'Rendering does not issue network requests or apply settings');
-const recoveryMarkup = renderToStaticMarkup(React.createElement(ClaudeSetup, { active: true, recoveryOnly: true }));
-assert.match(recoveryMarkup, /仅恢复此前由工具箱保存的 settings.json/);
-assert.doesNotMatch(recoveryMarkup, /预览一键配置|value="preserve"|选择 HTTP \/ Mixed 端口|当前配置/);
+assert.equal(renderToStaticMarkup(React.createElement(ClaudeRecovery, { active: false })), '');
+const recoveryMarkup = renderToStaticMarkup(React.createElement(ClaudeRecovery, { active: true }));
+assert.match(recoveryMarkup, /恢复会还原对应的 settings.json/);
+assert.doesNotMatch(recoveryMarkup, /预览一键配置|value="preserve"|选择 HTTP \/ Mixed 端口|配置手册|旧版时区备份/);
 assert.equal(requests.length, 0, 'Rendering recovery does not perform a mutation');
 
-const plan = await claudeSetupApi('claude-plan', { mode: 'preserve', proxyPort: 7897 });
-assert.deepEqual(plan.echoed, { command: 'claude-plan', mode: 'preserve', proxyPort: 7897 });
-assert.equal(requests.length, 2, 'A preview uses the local session and local API once each');
+await claudeSetupApi('claude-proxy-configure');
+assert.deepEqual(JSON.parse(requests.at(-1).options.body), { command: 'claude-proxy-configure' });
+assert.equal(requests.length, 2, 'A click uses the local session and local API once each');
 assert.equal(requests[1].options.method, 'POST');
 assert.ok(requests[1].options.signal instanceof AbortSignal);
-await claudeSetupApi('claude-restore-plan', { backupId: 'fixture-backup' });
-assert.deepEqual(JSON.parse(requests.at(-1).options.body), { command: 'claude-restore-plan', backupId: 'fixture-backup' });
-await claudeSetupApi('claude-apply', { planId: 'fixture-plan' });
-assert.deepEqual(JSON.parse(requests.at(-1).options.body), { command: 'claude-apply', planId: 'fixture-plan' });
+const backupId = 'a'.repeat(32), planId = 'b'.repeat(32);
+await claudeSetupApi('claude-restore-plan', { backupId });
+assert.deepEqual(JSON.parse(requests.at(-1).options.body), { command: 'claude-restore-plan', backupId });
+await claudeSetupApi('claude-restore', { planId });
+assert.deepEqual(JSON.parse(requests.at(-1).options.body), { command: 'claude-restore', planId });
+await assert.rejects(() => claudeSetupApi('claude-timezone-backups'), /桌面端/);
+state = 'desktop';
+await claudeSetupApi('claude-timezone-restore-plan', { backupId });
+assert.deepEqual(JSON.parse(requests.at(-1).options.body), { command: 'claude-timezone-restore-plan', backupId });
 assert.ok(!requests.some(request => request.url.includes('claude.ai')), 'No Claude service is contacted');
 
 const beforeUnsupported = requests.length;
+for (const command of ['claude-apply','claude-plan','claude-timezone-apply','claude-proxy-plan','claude-proxy-apply'])
+  await assert.rejects(() => claudeSetupApi(command), /不支持此配置操作/);
+for (const fields of [{}, { backupId }, { planId: 'bad' }, { planId, command: 'claude-apply' }])
+  await assert.rejects(() => claudeSetupApi('claude-restore', fields), /不支持此配置操作/);
+await assert.rejects(() => claudeSetupApi('claude-proxy-configure', { proxyPort: 7897 }), /不支持此配置操作/);
 await assert.rejects(() => claudeSetupApi('quality-start'), /不支持此配置操作/);
 assert.equal(requests.length, beforeUnsupported, 'Unsupported commands fail before making a request');
 state = 'not-ready';
 const beforeNotReady = requests.length;
-await assert.rejects(() => claudeSetupApi('claude-inspect'), /服务未就绪/);
+await assert.rejects(() => claudeSetupApi('claude-backups'), /服务未就绪/);
 assert.equal(requests.length, beforeNotReady + 1, 'Not-ready sessions never submit a local command');
 state = 'session-http-error';
-await assert.rejects(() => claudeSetupApi('claude-inspect'), /无法读取本机服务状态/);
+await assert.rejects(() => claudeSetupApi('claude-backups'), /无法读取本机服务状态/);
 state = 'conflict';
 const beforeConflict = requests.length;
-await assert.rejects(() => claudeSetupApi('claude-restore', { planId: 'fixture-restore' }), /配置已被其他程序修改/);
+await assert.rejects(() => claudeSetupApi('claude-restore', { planId }), /配置已被其他程序修改/);
 assert.equal(requests.length, beforeConflict + 2, 'A failed mutation is not automatically retried');
 console.log('PASS: Claude port boundaries, inactive/default UI, exact local bridge commands, session errors, conflict reporting and no mutation retries. All requests mocked; no network tests or real settings access.');

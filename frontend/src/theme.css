@@ -20,7 +20,12 @@
 @import "./dashboard4-network.css";
 @import "./network-views.css";
 @import "./claude-setup.css";
-@import "./claude-handbook.css";
+@import "./claude-quick.css";
+@import "./claude-health.css";
+@import "./claude-privacy.css";
+@import "./task-shell.css";
+@import "./task-network.css";
+@import "./task-local.css";
 @source "./";
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 @layer base {

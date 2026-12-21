@@ -51,6 +51,8 @@ try {
   await expect(page.locator('#full-backup-create')).toBeDisabled();
   await expect(page.locator('#operation-title')).toHaveText('完整备份已保存在本机', { timeout: 6000 });
   await expect(page.locator('[data-full-restore]')).toBeEnabled();
+  await page.getByRole('button', { name: '收起操作结果' }).click();
+  await expect(page.locator('#operation')).toBeHidden();
   await page.locator('[data-full-restore]').click();
   await expect(page.locator('#restore-review')).toContainText('移除备份后新增的 2 个文件');
   await expect(page.locator('#restore-review .execute-plan')).toBeDisabled();
@@ -58,6 +60,7 @@ try {
   await page.locator('#restore-review .review-confirm').check();
   await page.locator('#restore-review .execute-plan').click();
   await expect(page.locator('#operation-title')).toHaveText('完整配置已恢复', { timeout: 6000 });
+  await expect(page.locator('#operation')).toBeVisible();
   assert.equal(requests.filter(item => item.command === 'clash-full-restore').length, 1);
   assert.deepEqual(requests.find(item => item.command === 'clash-full-backup'), { command: 'clash-full-backup' });
   assert.deepEqual(requests.find(item => item.command === 'clash-full-restore'), { command: 'clash-full-restore', planId });

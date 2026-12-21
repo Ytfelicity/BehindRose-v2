@@ -1,0 +1,144 @@
+.cp-privacy .ch-grid { grid-template-columns:minmax(0,1.7fr) minmax(318px,1fr) }
+.cp-privacy .cp-summary { border-color:color-mix(in srgb,var(--green) 32%,var(--border)); background:linear-gradient(100deg,var(--green-bg),var(--card) 75%) }
+.cp-privacy .cp-summary[data-attention=true] { border-color:color-mix(in srgb,var(--amber) 34%,var(--border)); background:linear-gradient(100deg,var(--amber-bg),var(--card) 75%) }
+.cp-summary[data-attention=true] .ch-title>svg,.cp-notes li::marker,.cp-evidence[data-match=different] { color:var(--amber) }
+.cp-consent { padding:13px 2px 19px; display:flex; flex-wrap:wrap; gap:5px 12px; align-items:center }
+.cp-consent p:first-child { flex:1 0 100% }
+.cp-consent details { font-size:11.5px; color:var(--green) }
+.cp-consent details[open] { flex-basis:100% }
+.cp-consent summary { cursor:pointer }
+.cp-privacy .cp-field strong { color:var(--text) }
+.cp-privacy .cp-compare code { font:500 13px/1.5 'Cascadia Mono',Consolas,monospace; color:var(--text) }
+.cp-consent label { display:inline-flex; align-items:center; gap:7px; font-size:12px; cursor:pointer }
+.cp-consent input { width:15px; height:15px; margin:0; accent-color:var(--green) }
+.cp-consent p,.cp-privacy .ch-card>p { font-size:11.5px }
+.cp-privacy a { color:var(--green); text-decoration:none; display:inline-flex; align-items:center; gap:4px }
+.cp-privacy a:hover { text-decoration:underline }
+.cp-privacy .ch-title>a { margin-left:auto; font-size:12px }
+.cp-addresses,.cp-facts { display:grid; gap:12px; grid-template-columns:repeat(2,minmax(0,1fr)); margin-top:17px }
+.cp-addresses>div { min-width:0; padding:16px; border:1px solid var(--border); background:var(--bg); border-radius:9px }
+.cp-addresses span,.cp-field>span { color:var(--muted); font-size:12px }
+.cp-addresses code { display:block; font:550 19px/1.35 'Cascadia Mono',Consolas,monospace; margin-top:6px; color:var(--text); overflow-wrap:anywhere }
+.cp-field,.cp-quality { display:flex; justify-content:space-between; gap:8px; align-items:baseline; border-top:1px solid var(--line); padding:10px 0; font-size:12px }
+.cp-field strong { text-align:right; font-weight:500; overflow-wrap:anywhere }
+.cp-facts { grid-template-columns:repeat(4,minmax(0,1fr)); margin-block:19px }
+.cp-facts .cp-field { display:grid; border:0; padding:0; gap:4px }
+.cp-facts strong { text-align:left; font-size:15px }
+.cp-watch { display:flex; gap:10px; align-items:center; margin:0 0 13px }
+.cp-privacy .cp-watch button { padding:6px 9px; font-size:11px }
+.cp-privacy .cp-watch button[aria-pressed=true] { color:var(--green) }
+.cp-privacy .cp-watch p { font-size:11px; line-height:1.6 }
+.cp-port-alert { color:var(--amber); background:var(--amber-bg); padding:13px; border-radius:8px; margin-bottom:14px; line-height:1.7 }
+.cp-privacy .ch-local>.ch-title { margin-bottom:14px }
+.cp-privacy .ch-local .ch-terminal { margin-top:4px }
+.cp-privacy .ch-local .ch-terminal summary { font-weight:500 }
+.cp-quality { padding-bottom:0; color:var(--muted); overflow-wrap:anywhere }
+.cp-evidence { display:inline-flex; align-items:center; gap:5px; flex-shrink:0; color:var(--muted) }
+.cp-evidence[data-match=same] { color:var(--green) }
+.cp-compare { margin-block:10px; font-size:12px }
+.cp-compare>div { display:grid; align-items:center; grid-template-columns:1fr minmax(0,1.6fr) minmax(88px,1fr); gap:10px; padding:10px 0; border-bottom:1px solid var(--line) }
+.cp-compare>div>:last-child { justify-self:end }
+.cp-compare code { overflow-wrap:anywhere }
+.cp-detail { padding-block:8px; font-size:12px }
+.cp-detail>summary { cursor:pointer; color:var(--text) }
+.cp-detail[open]>summary { margin-bottom:9px }
+.cp-detail>p { margin-top:6px }
+.cp-privacy ul+button { margin-top:12px }
+.cp-setup-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:13px }
+.cp-setup .cp-route { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); margin:15px 0 0; padding-top:14px; gap:15px; border-top:1px solid var(--line) }
+.cp-route[data-stale=true] { opacity:.65 }
+.cp-route dt { color:var(--muted); font-size:11.5px }
+.cp-route dd { margin:5px 0 0; color:var(--text); font-size:13px; font-weight:550; overflow-wrap:anywhere }
+.cp-peers { margin-top:15px; border-top:1px solid var(--line); padding-top:13px }
+.cp-peers .cp-setup-head>p { margin:0; flex:1 1 360px; font-size:11.5px }
+.cp-peers .cp-setup-head button { padding:6px 10px; font-size:11.5px }
+.cp-peers [role=status] p { margin-top:9px }
+.cp-peers [role=status] p:first-of-type { color:var(--text) }
+body.dashboard4 #claude-ui .cp-privacy input[type=checkbox] { accent-color:var(--green); width:15px; min-height:15px; height:15px; padding:0; margin:0 }
+@media(max-width:1080px) {
+  .cp-privacy .ch-grid { grid-template-columns:1fr }
+}
+@media(max-width:820px) {
+  .cp-setup .cp-route { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+@media(max-width:620px) {
+  .cp-privacy .cp-setup { padding:15px }
+  .cp-setup-head button { font-size:11.5px; padding-inline:9px }
+  .ch-tabs { gap:14px }
+  .ch-tabs button { font-size:12px; gap:4px }
+  .cp-facts { grid-template-columns:1fr 1fr }
+  .cp-addresses { gap:8px }
+  .cp-addresses>div { padding:11px }
+  .cp-addresses code { font-size:14px }
+  .cp-compare>div { grid-template-columns:minmax(72px,1fr) minmax(0,1.25fr) 84px; font-size:11px; gap:5px }
+}
+/* The initial state explains request scope. Cards with evidence appear only
+   after the corresponding explicit check. */
+body.dashboard4.console-ui #claude-ui {
+  .ch-health :is(p,li),.ch-privacy,.cp-privacy .ch-card>p { font-size:13px; line-height:1.75 }
+  .ch-heading p { font-size:14px }
+  .ch-heading .ch-actions:empty { display:none }
+  .ch-health :is(button,select) { min-height:38px; font-size:13px; padding:9px 13px; border-radius:9px }
+  .ch-health .ch-primary { min-height:42px; font-size:14px; background:var(--rose); color:var(--rose-ink); padding:10px 17px }
+  .ch-primary:enabled:hover { background:var(--rose-hover); border-color:var(--rose-hover) }
+  .ch-banner,.cp-privacy .cp-summary { padding:24px; margin:22px 0 0; border-radius:15px; border-color:#433337; background:linear-gradient(115deg,#2a1e23,var(--card) 75%); gap:18px }
+  .ch-banner h2 { font-size:18px }
+  .ch-banner .ch-title>svg,.ch-title>svg,.ch-links a,.cp-privacy a,.cp-consent details,.ch-terminal summary:hover { color:var(--rose) }
+  .ch-health .cp-summary { margin-bottom:18px }
+  .ch-health .cp-summary[data-attention=true] { background:linear-gradient(110deg,#302619,var(--card)); border-color:#58472c }
+  .cp-summary[data-attention=true] .ch-title>svg { color:var(--amber) }
+  .cp-consent { flex-basis:100%; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 16px; padding:16px 0 0; border-top:1px solid #ffffff17; align-items:center }
+  .cp-consent p { font-size:12px; line-height:1.65; margin:0; color:#bfbac0 }
+  .cp-consent p:first-child { grid-column:1/-1 }
+  .cp-consent label { display:flex; grid-column:1; font-size:13px; font-weight:500; gap:10px; padding-block:4px }
+  .cp-consent #browser-disclosure { grid-column:1/-1; margin-left:27px }
+  .cp-consent input[type=checkbox] { width:17px; height:17px; flex-shrink:0; min-height:0; margin:0; padding:0; border:0; cursor:pointer; accent-color:var(--rose) }
+  .cp-consent details { grid-column:2; grid-row:2; font-size:12px; padding:4px 0 }
+  .cp-consent details[open] { grid-column:1/-1; grid-row:4 }
+  .cp-consent details[open] p { margin-top:8px }
+  .cp-consent:has(:checked) #browser-disclosure { color:var(--amber) }
+  .cp-privacy[data-sampled=false] .ch-grid { grid-template-columns:minmax(0,1fr) }
+  .cp-privacy[data-sampled=false] .ch-grid>div:empty { display:none }
+  .cp-setup-head { gap:16px }
+  .cp-setup-head>button { margin-left:auto }
+  .ch-message { color:var(--text); border:1px solid var(--border); background:var(--raised); font-size:13px; line-height:1.7 }
+  .ch-privacy { font-size:12px; color:var(--muted); align-items:start }
+  .ch-title { gap:10px; min-width:0; flex-wrap:wrap }
+  .ch-title>span,.ch-title>a,.ch-title>button { font-size:12px }
+  .ch-title>button { font-weight:500; padding:7px 12px; min-height:36px }
+  .ch-health .ch-card h2 { font-size:16px; line-height:1.5 }
+  .ch-local>.ch-terminal { margin-top:14px }
+  .ch-local .ch-terminal>summary { padding:4px 0; font-size:13px; line-height:1.6 }
+  .ch-targets { list-style:none; display:grid; padding:0; margin:16px 0 0 }
+  .ch-targets li { display:flex; flex-wrap:wrap; gap:5px 15px; justify-content:space-between; align-items:center; margin:0; padding:12px 0; border-top:1px solid var(--border); color:var(--text) }
+  .ch-targets code { color:var(--muted); font:12px/1.5 Consolas,monospace; overflow-wrap:anywhere }
+  .ch-conclusion,.cp-notes { border-color:#56462b }
+  .cq-hero { background:var(--card); border-radius:18px }
+  .cq-hero::before { z-index:0; background:radial-gradient(ellipse 65% 90% at 50% 0%,color-mix(in srgb,var(--accent) 12%,transparent),transparent 90%) }
+  .cq-hero::after { z-index:0; background:radial-gradient(#eab8c345 .8px,transparent 1px) 50% 0/17px 17px; mask-image:radial-gradient(ellipse 55% 44% at 50% 8%,#000 0%,transparent 100%) }
+  .cq-hero>* { z-index:1 }
+  .cq-scope b { font-family:Consolas,monospace; color:#c8c3cc }
+  .cq-history,.cq-actions .cq-action,.cq-actions .cq-verify { border-radius:10px }
+}
+@media(max-width:700px) {
+  body.dashboard4.console-ui #claude-ui {
+    .ch-banner,.cp-privacy .cp-summary { padding:17px; gap:14px; margin-top:18px }
+    .ch-heading p,.ch-banner p,.ch-health .ch-card>p { font-size:12px }
+    .cp-consent { grid-template-columns:minmax(0,1fr); gap:5px }
+    .cp-consent label { align-items:start; line-height:1.65; font-size:12px; padding:8px 0 0 }
+    .cp-consent input[type=checkbox] { margin-top:2px }
+    .cp-consent details { grid-column:1; grid-row:auto; margin-left:27px }
+    .ch-banner .ch-actions { width:100% }
+    .ch-health :is(button,select) { font-size:12px; padding-inline:10px }
+    .ch-banner .ch-actions>* { flex:1 1 auto }
+    .ch-banner h2 { font-size:17px }
+    .ch-health .ch-primary { min-height:42px; font-size:13px }
+    .ch-health .ch-title { gap:7px }
+    .ch-health .ch-card h2 { font-size:14px }
+    .ch-targets li { flex-direction:column; align-items:start }
+    .cq-top h1 { font-size:19px }
+    .cq-top { flex-wrap:wrap; gap:10px }
+    .cq-actions { gap:10px; width:100% }
+    .cq-actions :is(.cq-verify,.cq-action) { justify-content:center; width:100% }
+  }
+}

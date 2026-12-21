@@ -1,7 +1,28 @@
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
 import { expect } from '@playwright/test';
 import { launchCaptureBrowser } from '../scripts/browser-runtime.mjs';
+// This panel has been retired from the live workbench. console.test.mjs checks
+// that it stays unmounted. Exercise its two adapters in an isolated document.
+const root = fileURLToPath(new URL('../', import.meta.url));
+const [bundle, styles] = await Promise.all([
+  build({ absWorkingDir: root, tsconfig: 'tsconfig.json', jsx: 'automatic', bundle: true, write: false, minify: true,
+    stdin: { loader: 'tsx', resolveDir: root, contents: `
+      import { createRoot } from 'react-dom/client';
+      import { ProxyNetwork } from './src/proxy-network-ui';
+      createRoot(document.getElementById('app')).render(<ProxyNetwork/>);` } }),
+  readFile(new URL('../src/proxy-network.css', import.meta.url), 'utf8'),
+]);
+async function mountPanel(page, origin) {
+  const url = new URL('/isolated-proxy', origin).href;
+  await page.route(url, route => route.fulfill({ contentType: 'text/html', body: `<!doctype html><html lang="zh">
+    <meta charset="utf-8"><style>*{box-sizing:border-box}${styles}</style>
+    <body class="network-console"><main id="app"></main><script src="/isolated-proxy.js"></script></body></html>` }));
+  await page.route(url + '.js', route => route.fulfill({ contentType: 'text/javascript', body: bundle.outputFiles[0].text }));
+  await page.goto(url);
+}
 const browser = await launchCaptureBrowser();
 const page = await browser.newPage({ viewport: { width: 1280, height: 1000 }, reducedMotion: 'reduce' });
 const base = process.env.BEHINDROSE_TEST_URL || 'http://127.0.0.1:4317/';
@@ -26,11 +47,10 @@ await page.route('**/api/local', async route => {
   await route.fulfill({ json: { data: status } });
 });
 try {
-  await page.goto(new URL('network#proxy-network', base).href);
+  await mountPanel(page, base);
   const section = page.locator('#proxy-network');
   await expect(section).toHaveAttribute('data-state', 'idle');
   assert.equal(commands.filter(item => item.command === 'proxy-network-start').length, 0);
-  await page.getByRole('link', { name: '代理网络', exact: true }).click();
   await page.getByRole('textbox', { name: '网络检测代理端口' }).fill('0');
   await page.getByRole('button', { name: '开始网络检测', exact: true }).click();
   await expect(section.locator('.proxy-message')).toContainText('1–65535');
@@ -70,7 +90,7 @@ try {
   status = { ...status, state: 'complete', stage: '检测完成 · UI 自动化样本', finishedAt: '2026-10-16T02:01:00Z', report: { ...fixture, finalIp: '198.51.100.7', exitChanged: true } };
   await expect(section).toHaveAttribute('data-state', 'complete');
   await expect(section.locator('.proxy-warning')).toContainText('198.51.100.7');
-  const evidence = new URL('../../docs/proxy-network-check/', import.meta.url);
+  const evidence = new URL('../../artifacts/proxy-network-component/', import.meta.url);
   await mkdir(evidence, { recursive: true });
   await section.screenshot({ path: new URL('fixture-desktop.png', evidence).pathname.replace(/^\/([A-Za-z]:)/, '$1') });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -98,7 +118,7 @@ try {
       }
     } };
   }, { idle, fixture });
-  await nativePage.goto(new URL('network#proxy-network', base).href);
+  await mountPanel(nativePage, 'https://diagnostics.behindrose.invalid');
   const nativeSection = nativePage.locator('#proxy-network');
   await expect(nativeSection).toHaveAttribute('data-state', 'idle');
   await nativeSection.getByRole('button', { name: '开始网络检测', exact: true }).click();

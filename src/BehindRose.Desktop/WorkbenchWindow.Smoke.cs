@@ -52,9 +52,20 @@ internal sealed partial class WorkbenchWindow
             { if (await browser.CoreWebView2.ExecuteScriptAsync("Boolean(" + condition + ")") == "true") return; await Task.Delay(50); }
             throw new IOException("Workbench UI did not become ready: " + condition);
         }
+        async Task CheckView(string detector)
+        {
+            await WaitFor("(() => { const f=document.getElementById('network-frame'), d=f.contentDocument;" +
+                "const shown=[...d.querySelectorAll('[data-detector]')].filter(p=>p.getClientRects().length);" +
+                "return document.body.dataset.page==='network' && f.getClientRects().length && shown.length===1 && shown[0].dataset.detector==='" + detector + "' && " +
+                "document.querySelector('.network-jump-links [aria-current]')?.hash==='#" + detector + "' && d.documentElement.scrollWidth<=f.clientWidth+1; })()");
+        }
         async Task Capture(string name)
         {
-            await Task.Delay(1300);
+            // A route may already have changed while the WebView still shows
+            // the previous surface. Wait for fonts and two compositor frames.
+            await browser.CoreWebView2.ExecuteScriptAsync("window.__captureReady=false; document.fonts.ready.then(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>window.__captureReady=true)))");
+            await WaitFor("window.__captureReady", 160);
+            await Task.Delay(450);
             using var image = File.Create(Path.Combine(root, name));
             await browser.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, image);
         }
@@ -93,6 +104,18 @@ internal sealed partial class WorkbenchWindow
         }
         await client.GetByteArrayAsync("/flags/cn.svg");
         await WaitFor("document.body.classList.contains('dashboard4') && document.getElementById('network-frame')?.contentWindow?.RoseCheck && document.getElementById('dev-state')?.textContent.includes('桌面')");
+        await CheckView("browser-network");
+        await WaitFor("(() => { const f=document.getElementById('network-frame'), d=f.contentDocument, b=d.getElementById('start'); " +
+            "return !b.disabled && b.getBoundingClientRect().height>=42 && b.getBoundingClientRect().bottom+f.getBoundingClientRect().top<innerHeight " +
+            "&& d.getElementById('dns-mode')?.value==='quick' && f.contentWindow.RoseMyIP?.dnsModes.quick.timeoutMs===6000 " +
+            "&& d.getElementById('browser-network').dataset.stage==='idle' && !d.querySelector('.dashboard-metrics').getClientRects().length; })()");
+        await Capture("workbench-network.png");
+        await browser.CoreWebView2.ExecuteScriptAsync("document.querySelector('.network-jump-links [href=\"#ip-quality\"]').click()");
+        await CheckView("ip-quality");
+        await WaitFor("!document.querySelector('.context-trigger') && document.getElementById('network-frame').contentDocument.querySelector('.quality-routes :checked')?.value==='proxy'");
+        await Capture("workbench-quality.png");
+        await browser.CoreWebView2.ExecuteScriptAsync("document.querySelector('.network-jump-links [href=\"#connectivity\"]').click()");
+        await CheckView("connectivity");
         foreach (var (group, expectedImages) in new[] { ("reference", 7), ("ai", 14), ("common", 3) })
         {
             await browser.CoreWebView2.ExecuteScriptAsync("(() => { const f=document.getElementById('network-frame'); const select=f.contentDocument.querySelector('select[aria-label=\"网站分组\"]'); select.value='" + group + "'; select.dispatchEvent(new f.contentWindow.Event('change',{bubbles:true})); })()");
@@ -100,14 +123,57 @@ internal sealed partial class WorkbenchWindow
         }
         await browser.CoreWebView2.ExecuteScriptAsync("(() => { const f=document.getElementById('network-frame'); const select=f.contentDocument.querySelector('select[aria-label=\"网站分组\"]'); select.value='reference'; select.dispatchEvent(new f.contentWindow.Event('change',{bubbles:true})); })()");
         await WaitFor("document.getElementById('network-frame').contentDocument.querySelectorAll('.service-brand img').length === 7");
-        await Capture("workbench-network.png");
-        await browser.CoreWebView2.ExecuteScriptAsync("location.hash='#connectivity'");
         await Capture("workbench-icons.png");
+        await browser.CoreWebView2.ExecuteScriptAsync("document.querySelector('#sidebar-ui a[href=\"#claude\"]').click()");
+        await WaitFor("document.querySelector('.cq-action') && document.getElementById('network-frame').contentWindow.RoseClaudeExposure");
+        if (typeof(WorkbenchWindow).Assembly.GetManifestResourceNames().Any(name =>
+            name.Contains("claude-handbook", StringComparison.OrdinalIgnoreCase) ||
+            name.EndsWith("claude-guide.md", StringComparison.OrdinalIgnoreCase) ||
+            name.EndsWith("claude-windows-handbook.zip", StringComparison.OrdinalIgnoreCase)))
+            throw new IOException("The removed guide was included in the desktop bundle.");
+        foreach (string path in new[] { "/claude-handbook.html", "/claude-guide.md", "/claude-windows-handbook.zip",
+            "/claude-handbook-images/05-clash-proxy.png", "/claude-handbook-scripts/Launch-Claude.ps1" })
+        {
+            using var reply = await client.GetAsync(path);
+            if (reply.StatusCode != HttpStatusCode.NotFound) throw new IOException("Retired guide path is reachable.");
+        }
+        await Capture("workbench-claude.png");
+        var claudeHealth = await Call("claude-health-inspect");
+        if (claudeHealth.GetProperty("webViewProxyPort").GetInt32() != 0 || !claudeHealth.GetProperty("demo").GetBoolean()
+            || (await Call("claude-backups")).GetArrayLength() != 0)
+            throw new IOException("Opening Claude must not apply settings.");
+        var claudeConnections = await Call("claude-process-check");
+        if (claudeConnections.GetProperty("state").GetString() != "demo" || claudeConnections.GetProperty("processes").GetInt32() != 0)
+            throw new IOException("Demo must not read real Claude connections.");
+        await browser.CoreWebView2.ExecuteScriptAsync("document.querySelector('.cq-action').click()");
+        await WaitFor("document.querySelector('.cq-hero')?.dataset.state === 'done' && document.querySelector('.cq-result code')?.textContent === '127.0.0.1:7897'");
+        var proxyBackups = await Call("claude-backups");
+        if (proxyBackups.GetArrayLength() != 1 || !(await Call("claude-health-inspect")).GetProperty("settings").GetProperty("localPair").GetBoolean())
+            throw new IOException("One click must save the proxy settings with one backup.");
+        await Capture("workbench-claude-complete.png");
+        await browser.CoreWebView2.ExecuteScriptAsync("document.querySelector('.cq-action').click()");
+        await WaitFor("document.querySelector('#cq-title')?.textContent.includes('已一致')");
+        if ((await Call("claude-backups")).GetArrayLength() != 1) throw new IOException("No-op must not create a second backup.");
+        var undoProxy = await Call("claude-restore-plan", new { backupId = proxyBackups[0].GetProperty("id").GetString() });
+        if (!(await Call("claude-restore", new { planId = undoProxy.GetProperty("id").GetString() })).GetProperty("success").GetBoolean()
+            || (await Call("claude-health-inspect")).GetProperty("settings").GetProperty("localPair").GetBoolean())
+            throw new IOException("Demo Claude settings were not restored.");
+        await browser.CoreWebView2.ExecuteScriptAsync("document.querySelector('.cq-verify').click()");
+        await WaitFor("location.hash==='#claude-privacy' && document.querySelector('.cp-privacy .ch-primary') && !document.querySelector('.cp-identity') && !document.querySelector('.cp-consent input').checked");
+        await Capture("workbench-privacy.png");
+        await browser.CoreWebView2.ExecuteScriptAsync("document.querySelector('.cp-privacy .ch-primary').click()");
+        await WaitFor("document.querySelector('.ch-message')?.textContent.includes('演示模式')");
+        await browser.CoreWebView2.ExecuteScriptAsync("document.querySelector('.ch-tabs button:last-child').click()");
+        await WaitFor("document.querySelector('.ch-health h1')?.textContent.includes('服务连通性')");
+        await WaitFor("location.hash==='#claude-services' && document.querySelectorAll('.ch-targets li').length===5");
+        await Capture("workbench-services.png");
         JsonElement? liveCheck = null;
         if (liveConnectivitySmoke)
         {
             // This explicit opt-in test makes one real GET per built-in target.
             // All configuration operations still use the in-memory demo state.
+            await browser.CoreWebView2.ExecuteScriptAsync("location.hash='#connectivity'");
+            await CheckView("connectivity");
             allowLiveConnectivity = true;
             await browser.CoreWebView2.ExecuteScriptAsync("(() => { const f=document.getElementById('network-frame'); const select=f.contentDocument.querySelector('select[aria-label=\"采样方式\"]'); select.value='1'; select.dispatchEvent(new f.contentWindow.Event('change',{bubbles:true})); })()");
             await Task.Delay(100);
@@ -121,8 +187,8 @@ internal sealed partial class WorkbenchWindow
             allowLiveConnectivity = false;
             if (liveRequests.Count == 0 || !liveCheck.Value.GetProperty("rows").EnumerateArray().Any(row => row.GetProperty("state").GetString() is "reachable" or "slow")) throw new IOException("No live website responded; see live-connectivity.json");
         }
-        await browser.CoreWebView2.ExecuteScriptAsync("location.hash='#overview'");
-        await WaitFor("!document.getElementById('page-overview').hidden && !document.getElementById('protect-now').disabled");
+        await browser.CoreWebView2.ExecuteScriptAsync("document.querySelector('#sidebar-ui a[href=\"#overview\"]').click()");
+        await WaitFor("document.body.dataset.page==='overview' && document.querySelectorAll('.scope-item').length===3 && document.querySelector('#protect-now:enabled')?.getBoundingClientRect().height>=42 && !document.querySelector('#page-claude').getClientRects().length");
         await Capture("workbench-configuration.png");
         await browser.CoreWebView2.ExecuteScriptAsync("document.getElementById('protect-now').click()");
         await WaitFor("document.getElementById('protection-dialog').open && document.querySelector('.tun-preview')?.textContent.includes('Mixed')");
@@ -174,6 +240,8 @@ internal sealed partial class WorkbenchWindow
             WindowChrome = "Integrated dark caption; native white frame removed; maximize and restore passed",
             Configuration = "In-memory repair plus encrypted demo full backup, consented full restore and no-op verification passed through packaged loopback API",
             Boundaries = "Host, Origin, CSRF, content type, body size, command fields and update reservation passed",
+            Claude = "One click, encrypted backup, readback, idempotence, restore, demo isolation and absence of retired guide assets verified",
+            Workspaces = "Exclusive browser, quality and website views, visible main action, explicit proxy choice, post-setup link, consent defaults and local status verified",
             LocalAssets = new { serviceIcons = iconCount, fonts = 5, countryDatabases = 2, groupsDecoded = "reference, ai, common", externalRequests = externalSmokeRequests },
             LiveConnectivity = liveCheck,
             Scope = liveConnectivitySmoke ? "Explicit real website GET test; no live configuration writes or update installation" : "No real network probes, live configuration writes or update installation"
